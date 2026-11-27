@@ -179,7 +179,7 @@ function processarCaminhamento(cfg, leituras){
     if (!isFinite(A) || !isFinite(M) || !isFinite(v) || !isFinite(I) || I === 0 || A === M) continue;
     const dv = v - sp, K = Kexato(A, Bx, M, Nx), rho = K*dv/I;
     brutos.push({ i, A, M, sep: Math.abs(M-A), n: Math.round(Math.abs(M-A)/a),
-                  x: (A+M)/2, z: 0.867*Math.abs(M-A), K, dv, I, rho, sit: 'ok' });
+                  x: (A+M)/2, z: 0.867*Math.abs(M-A), K, dv, I, rho, sit: 'ok', avisoCampo: !!L.avisoCampo });
   }
   if (!brutos.length) return { pontos: [], niveis: [], qc: { total: 0, usadas: 0, avisos: ['Nenhuma leitura válida.'] } };
   /* sinal: a polaridade da maioria manda; leitura invertida é erro de ligação */
@@ -190,6 +190,8 @@ function processarCaminhamento(cfg, leituras){
     if (r.rho*s < 0) r.sit = 'sinal invertido';
     else if (!isFinite(r.rhoAbs) || r.rhoAbs <= 0) r.sit = 'valor impossível';
   }
+  /* v1.28: leitura que apitou em campo e seguiu com aviso fica fora da cor (X laranja) — o escritório decide */
+  for (const r of brutos) if (r.sit === 'ok' && r.avisoCampo){ r.sit = 'suspeita'; r.suspeita = true; r.deCampo = true; }
   /* discrepante em relação à vizinhança (mesmo nível, ±1,5a) — critério do motor.
      MAS fratura estreita e forte também destoa da vizinhança: no polo-polo ela aparece em TODAS as leituras
      em que A ou M ficou em cima dela (o "braço" do V). Erro de leitura aparece isolado. Então:
@@ -202,30 +204,36 @@ function processarCaminhamento(cfg, leituras){
     const viz = ok0.filter(q => q !== r && Math.abs(q.n-r.n) <= 1 && Math.abs(q.x-r.x) <= 1.5*a).map(q => q.rhoAbs);
     r.fViz = viz.length >= 3 ? r.rhoAbs/mediana(viz) : 1;
   }
+  /* v1.28 (Ygor, 27/11/2026): mesma régua do robô do escritório — 3× ou ⅓ da mediana das vizinhas.
+     A proteção da fratura continua (o braço confirma = fica). O que destoa e o braço NÃO confirma
+     sai da COR do gráfico (senão vira "olho de boi") e aparece como X: vermelho = fora, laranja = suspeita.
+     Nada é apagado: a leitura segue na ficha e no envio; quem decide é o escritório. */
   for (const r of ok0){
-    const f = r.fViz; if (!(f > 4 || f < 0.25)) continue;
-    const alto = f > 4;
+    const f = r.fViz; if (!(f > 3 || f < 1/3)) continue;
+    const alto = f > 3;
     const braco = ok0.filter(q => q !== r && (q.A === r.A || q.M === r.M || q.A === r.M || q.M === r.A));
     const apoio = braco.filter(q => alto ? q.fViz > 2 : q.fViz < 0.5).length;
     const fBr = braco.length >= 2 ? r.rhoAbs/mediana(braco.map(q => q.rhoAbs)) : f;
     if (apoio >= 2) continue;                                        /* o braço confirma: é a fratura */
-    if ((fBr > 4 || fBr < 0.25) && apoio === 0) r.sit = 'fora da vizinhança';   /* isolada: erro de leitura */
-    else r.suspeita = true;                                          /* na dúvida, fica e avisa */
+    if ((fBr > 3 || fBr < 1/3) && apoio === 0) r.sit = 'fora da vizinhança';   /* isolada: erro de leitura */
+    else { r.sit = 'suspeita'; r.suspeita = true; }                  /* na dúvida: fora da cor, marcada com X */
   }
   const pontos = brutos.filter(r => r.sit === 'ok');
-  const susp = pontos.filter(r => r.suspeita);
+  const susp = brutos.filter(r => r.sit === 'suspeita');
+  const fora = brutos.filter(r => r.sit !== 'ok' && isFinite(r.x) && isFinite(r.z))
+                     .map(r => ({ x:r.x, z:r.z, A:r.A, M:r.M, rho:r.rho, motivo:r.sit, i:r.i }));
   const niveis = [...new Set(pontos.map(r => r.n))].sort((p,q)=>p-q);
   const avisos = [];
-  const desc = brutos.length - pontos.length;
-  if (desc) avisos.push(`${desc} de ${brutos.length} leituras fora do padrão (não entram no gráfico).`);
-  if (susp.length) avisos.push(`${susp.length} leitura(s) SUSPEITA(S), mantidas no gráfico: destoam da vizinhança, mas não dá para dizer se é erro ou fratura estreita (A/M: ${susp.slice(0,4).map(r=>r.A+'/'+r.M).join(', ')}${susp.length>4?'…':''}). Se der, meça de novo.`);
+  const desc = brutos.length - pontos.length - susp.length;
+  if (desc) avisos.push(`${desc} de ${brutos.length} leituras fora do padrão (X vermelho no gráfico, fora da cor). A/M: ${fora.filter(r=>r.motivo!=='suspeita').slice(0,5).map(r=>r.A+'/'+r.M).join(', ')}. Se der, meça de novo.`);
+  if (susp.length) avisos.push(`${susp.length} leitura(s) SUSPEITA(S) (X laranja, fora da cor): destoam da vizinhança, mas não dá para dizer se é erro ou fratura estreita (A/M: ${susp.slice(0,4).map(r=>r.A+'/'+r.M).join(', ')}${susp.length>4?'…':''}). Se der, meça de novo; o escritório confere.`);
   if (Bx == null || Nx == null) avisos.push('Posição dos eletrodos remotos em branco: K sai aproximado.');
   else {
     const xs = pontos.map(r => r.x), x0 = Math.min(...pontos.map(r=>r.A)), x1 = Math.max(...pontos.map(r=>r.M));
     if (Math.abs(Bx - x0) < 2*a) avisos.push(`Remoto B a ${Math.abs(Bx-x0).toFixed(0)} m do início: perto demais (o ideal é ≥ ${(5*a).toFixed(0)} m).`);
     if (Math.abs(Nx - x1) < 2*a) avisos.push(`Remoto N a ${Math.abs(Nx-x1).toFixed(0)} m do fim: perto demais (o ideal é ≥ ${(5*a).toFixed(0)} m).`);
   }
-  return { pontos, niveis, a,
+  return { pontos, niveis, a, fora,
     qc: { total: brutos.length, usadas: pontos.length, avisos,
           rhoMin: pontos.length ? Math.min(...pontos.map(r=>r.rhoAbs)) : 0,
           rhoMax: pontos.length ? Math.max(...pontos.map(r=>r.rhoAbs)) : 0,
@@ -451,7 +459,7 @@ function figuraCaminhamento(cv, o){
   const xmin = Math.min(...xs)-a/2, xmax = Math.max(...xs)+a/2, zmax = Math.max(...P.map(p=>p.z))*1.06;
   const X = W*0.085, LW = W*0.875, Y = H*0.165, LH = H*0.330;
   c.fillStyle = NAVY; c.font = '700 15px Arial, Helvetica, sans-serif'; c.textAlign = 'right';
-  c.fillText(`${res.qc.usadas} de ${res.qc.total} leituras usadas  ·  resistividade aparente de ${fmtN(res.qc.rhoMin)} a ${fmtN(res.qc.rhoMax)} Ω·m`, X+LW, H*0.133);
+  c.fillText(`${res.qc.usadas} de ${res.qc.total} leituras usadas${(res.fora||[]).length?`  ·  ${res.fora.length} com X (fora da cor — conferir)`:''}  ·  resistividade aparente de ${fmtN(res.qc.rhoMin)} a ${fmtN(res.qc.rhoMax)} Ω·m`, X+LW, H*0.133);
   c.textAlign = 'left';
   const poly = coberturaPoly(P, a);
   /* preenchimento por distância inversa, recortado na cobertura */
@@ -467,7 +475,7 @@ function figuraCaminhamento(cv, o){
         const dx = (p.x-x)/a, dz = (p.z-z)/(a*0.9);
         const d2 = dx*dx + dz*dz;
         if (d2 > 9) continue;
-        const w = 1/(d2 + 0.02); sw += w; sv += w*Math.log(p.rhoAbs);
+        const w = 1/(d2 + 0.35); sw += w; sv += w*Math.log(p.rhoAbs);   /* v1.28: 0,35 (era 0,02) — menos "olho de boi" em volta de cada ponto */
       }
       if (!sw) continue;
       c.fillStyle = corDe(Math.exp(sv/sw), niveis);
@@ -479,6 +487,17 @@ function figuraCaminhamento(cv, o){
   for (const p of P){
     const pxx = X + (p.x-xmin)/(xmax-xmin)*LW, py = Y + p.z/zmax*LH;
     c.beginPath(); c.arc(pxx, py, 1.8, 0, 6.2832); c.fill();
+  }
+  /* leituras fora da cor: X no lugar onde estariam (vermelho = fora do padrão, laranja = suspeita) */
+  for (const q of (res.fora||[])){
+    if (q.x < xmin || q.x > xmax) continue;
+    const pxx = X + (q.x-xmin)/(xmax-xmin)*LW, py = Y + Math.min(q.z, zmax)/zmax*LH, k = 7;
+    c.lineCap = 'round';
+    c.strokeStyle = '#fff'; c.lineWidth = 6;
+    c.beginPath(); c.moveTo(pxx-k,py-k); c.lineTo(pxx+k,py+k); c.moveTo(pxx+k,py-k); c.lineTo(pxx-k,py+k); c.stroke();
+    c.strokeStyle = q.motivo === 'suspeita' ? '#E8890C' : VERM; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(pxx-k,py-k); c.lineTo(pxx+k,py+k); c.moveTo(pxx+k,py-k); c.lineTo(pxx-k,py+k); c.stroke();
+    c.lineCap = 'butt';
   }
   const els = [...new Set([...P.map(p=>p.A), ...P.map(p=>p.M)])].sort((u,v)=>u-v);
   c.fillStyle = NAVY;
@@ -988,6 +1007,13 @@ function sugerirTerreno(lat, lon){
              kmBorda:+km.toFixed(1), perto: km < 1.5,
              fonte:'ZEE Roraima · hidrogeologia (1:500.000)' };
   }
+  /* v1.28: a camada hidrogeológica do ZEE para em ~4°30'N. Ao norte dela (planalto de Pacaraima,
+     Uiramutã, Normandia norte) o substrato é rocha: Surumu, Supergrupo Roraima, granitos — aquífero
+     FRATURADO. Ex.: Sakaumota (4°31'N) ficou sem sugestão e o gráfico saiu na régua do sedimentar. */
+  if (lat >= 4.30 && lat <= 5.30 && lon >= -64.9 && lon <= -59.7)
+    return { estado:'ok', classe:'cristalino', sistema:'Planalto norte de Roraima', substrato:'rocha (Surumu, Supergrupo Roraima, granitos) — aquífero fraturado',
+             potencial:'', kmBorda:null, perto:false,
+             fonte:'Ao norte do mapa do ZEE (acima de ~4°30\'N) o substrato é rocha' };
   return { estado:'fora-do-mapa',
            nota:'Este ponto está fora da camada do ZEE Roraima — ela não cobre o extremo norte do estado nem fora de Roraima.' };
 }

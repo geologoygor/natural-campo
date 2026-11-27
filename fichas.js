@@ -642,7 +642,89 @@ function ligarPontos(f){
       p.replaceWith(t.firstElementChild); ligarPontos(f); }
     atualizarCalc(f);
     GEO_SUG[f.id]=undefined;      /* coordenada nova: refaz a sugestão do mapa */
+    sugestaoGeo(f).then(sg=>{ if(sg && sg.estado==='ok' && !sg.perto && !f.dados.terreno){   /* v1.28: terreno pela geologia do ponto */
+      f.dados.terreno=sg.classe; f.dados._terrenoMapa=sg.classe; gravar(f);
+      toast(`Terreno escolhido pela geologia do ponto: ${window.GEOF.TERRENOS[sg.classe].curto}`,4000);
+      if(ABERTA===f.id) desenharEditor(); } });
   }; });
+}
+/* ============================================================
+   CONFERÊNCIA NA HORA DA LEITURA (v1.28 — pedido do Ygor, 27/11/2026)
+   Três perguntas simples, feitas quando a pessoa toca em "Anotar":
+     1. a voltagem ficou ACIMA do SP? (ΔV positivo)
+     2. a corrente está parecida com a das outras leituras?
+     3. (caminhamento) a leitura encaixa com as vizinhas já medidas?
+        ρa entre metade e o dobro da mediana delas — e o app já devolve
+        isso em número de VISOR: "a voltagem deveria ficar entre X e Y mV".
+   Cada aviso diz o porquê E o que fazer, na ordem certa. NUNCA trava:
+   a leitura é gravada na hora e "Seguir assim" leva para a próxima,
+   com a marca para o escritório conferir. Testado nas 55 leituras de
+   Sakaumota (26/11/2026): apitou em 6, as 6 caíram no processamento,
+   nenhum alarme falso.
+   ============================================================ */
+const fmV=(v,c=2)=>Number(v).toLocaleString('pt-BR',{minimumFractionDigits:c,maximumFractionDigits:c});
+function medianaN(v){ const s=v.slice().sort((a,b)=>a-b), n=s.length; return n? (n%2?s[(n-1)/2]:(s[n/2-1]+s[n/2])/2) : NaN; }
+function lido(l){ return l && !l.pulou && l.mv!==''&&l.mv!=null && l.ma!==''&&l.ma!=null && isFinite(NUM(l.mv)) && isFinite(NUM(l.ma)) && NUM(l.ma)!==0; }
+function conferirLeitura(f, i){
+  const d=f.dados, arr=d.leituras||[], l=arr[i], g=geoDe(d), cam=f.tipo==='geof_cam';
+  if(!lido(l)) return [];
+  const sp=isFinite(NUM(l.sp))?NUM(l.sp):0, mv=NUM(l.mv), ma=Math.abs(NUM(l.ma)), dv=mv-sp, out=[];
+  const ondeM = cam ? `o eletrodo M (estaca ${l.M})` : 'os eletrodos M e N (potencial)';
+  const ondeA = cam ? `o eletrodo A (estaca ${l.A})` : 'os eletrodos A e B (corrente)';
+  const semAviso = (q,t)=> !(q.alerta && (q.alerta.tipos||[]).includes(t));
+  /* faixa esperada a partir das vizinhas (caminhamento) */
+  let faixa=null;
+  if(cam){
+    const a=g.a, alvo=[[l.A-a,l.M-a],[l.A,l.M-a],[l.A+a,l.M]];
+    const refs=[];
+    for(const [A,M] of alvo){ const q=arr.find(x=>x.A===A && x.M===M && x!==l);
+      if(!q || M<=A || !lido(q) || q.alerta) continue;
+      const qd=NUM(q.mv)-(isFinite(NUM(q.sp))?NUM(q.sp):0); if(!(qd>0)) continue;
+      refs.push((q.K||K_polopolo(A,M,g))*qd/Math.abs(NUM(q.ma))); }
+    if(refs.length){ const m=medianaN(refs), K=l.K||K_polopolo(l.A,l.M,g);
+      const d1=m/2*ma/K, d2=2*m*ma/K;
+      faixa={ m, K, rho:K*dv/ma, f:(K*dv/ma)/m, n:refs.length, mv1:sp+d1, mv2:sp+d2 }; }
+  }
+  const textoFaixa = faixa ? `Com SP ${fmV(sp)} e ${fmV(ma)} mA, a voltagem deveria ficar entre <b>${fmV(faixa.mv1)}</b> e <b>${fmV(faixa.mv2)} mV</b>. Ficou em <b>${fmV(mv)}</b>.` : '';
+  /* 1. sinal */
+  if(!(dv>0)) out.push({ tipo:'sinal', titulo:'A voltagem ficou abaixo do SP',
+    porque:`Com a corrente ligada, a voltagem tem de SUBIR em relação ao SP. Aqui ela ${dv<0?'desceu':'não mudou'}: voltagem ${fmV(mv)} contra SP ${fmV(sp)}.`,
+    faixa: textoFaixa || `A voltagem deveria ficar <b>acima de ${fmV(sp)} mV</b>.`,
+    passos:['Espere o SP parar de mexer (uns 10 segundos) e anote o SP de novo.',
+            `Molhe com água e sal ${ondeM} e bata mais fundo.`,
+            'Confira se as garras estão firmes e se o cabo de corrente e o de potencial não foram trocados.',
+            'Meça de novo e digite os três números.'] });
+  /* 2. corrente */
+  const prevI=arr.filter((q,j)=>j!==i && lido(q) && semAviso(q,'mA')).map(q=>Math.abs(NUM(q.ma)));
+  const mI=prevI.length>=3?medianaN(prevI):null;
+  if(mI ? (ma/mI>2 || ma/mI<0.5) : (ma>20 || ma<0.5)) out.push({ tipo:'mA', titulo:'A corrente destoou das outras',
+    porque: mI?`Você digitou ${fmV(ma)} mA. As leituras anteriores ficaram em torno de ${fmV(mI)} mA.`:`Você digitou ${fmV(ma)} mA, um valor fora do normal para o aparelho.`,
+    faixa: mI?`A corrente deveria ficar entre <b>${fmV(mI/2)}</b> e <b>${fmV(mI*2)} mA</b>.`:'A corrente costuma ficar entre <b>2</b> e <b>10 mA</b>.',
+    passos:['Confira a vírgula do que digitou (por exemplo, 30,8 em vez de 3,08).',
+            `Se o visor mostra mesmo esse valor: molhe com água e sal ${ondeA} e confira o cabo de corrente até o eletrodo B.`,
+            'Meça de novo e digite os três números.'] });
+  /* 3. encaixe com as vizinhas (só faz sentido com sinal certo) */
+  /* com a corrente fora, a comparação de voltagem fica falseada: o aviso da corrente basta */
+  if(faixa && dv>0 && !out.some(x=>x.tipo==='mA') && (faixa.f>2 || faixa.f<0.5)) out.push({ tipo:'salto', titulo:`A voltagem ficou ${faixa.f>1?'alta':'baixa'} demais para este ponto`,
+    porque:`Comparada com ${faixa.n===1?'a leitura vizinha já medida':'as '+faixa.n+' leituras vizinhas já medidas'}, esta deu ${fmV(faixa.f>1?faixa.f:1/faixa.f,1)} vezes ${faixa.f>1?'mais':'menos'}. O terreno não muda tanto de uma estaca para a outra.`,
+    faixa: textoFaixa,
+    passos:['Confira se digitou os números certos (um dígito trocado já dá isso).',
+            `Molhe com água e sal ${ondeM} e bata mais fundo.`,
+            'Espere o SP estabilizar antes de anotar.',
+            'Meça de novo e digite os três números.'] });
+  return out;
+}
+function avisoGeoHTML(l){
+  const a=l.alerta; if(!a || a.aceito) return '';
+  return `<div style="background:#FFF4E2;border:2px solid #E3963E;border-radius:12px;padding:12px 14px;margin:10px 0">
+    <div style="font-size:19px;font-weight:800;color:#9A3412">Esta leitura não encaixou — confira antes de seguir</div>
+    ${a.itens.map(x=>`<div style="margin-top:10px"><div style="font-weight:800;color:#9A3412">${esc(x.titulo)}</div>
+      <div style="margin-top:2px">${x.porque}</div>
+      ${x.faixa?`<div style="margin-top:6px;padding:8px 10px;background:#fff;border-radius:8px;font-size:17px">${x.faixa}</div>`:''}
+      <div style="margin-top:6px;font-weight:700">O que fazer, nesta ordem:</div>
+      <ol style="margin:4px 0 0;padding-left:22px">${x.passos.map(p=>`<li style="margin:3px 0">${esc(p)}</li>`).join('')}</ol></div>`).join('')}
+    <div class="mini" style="margin-top:10px">Mediu de novo? Digite os três números e toque em <b>Conferir de novo</b>. Tentou tudo e continuou igual? Tudo bem: toque em <b>Seguir assim</b>. A leitura vai marcada e o escritório confere. O levantamento não para.</div>
+    <button class="big sec" id="gSegue" style="margin-top:8px">Seguir assim — o escritório confere</button></div>`;
 }
 function cartaoGeo(f){
   const d=f.dados, arr=d.leituras||[];
@@ -668,17 +750,20 @@ function cartaoGeo(f){
   const estado = l.pulou ? '<span class="chip w">estava marcada como não medida</span>'
                : (l.mv!==''&&l.mv!=null) ? '<span class="chip">já anotada</span>' : '';
   const daVez = proxGeo(d);
-  return `<div class="card spt" id="prox" style="border-left:5px solid ${corr?'#B9410F':'var(--green)'}">
-   <h2>${corr?'Corrigindo a leitura':'Leitura'} ${l.ord} de ${arr.length}</h2>
+  const pend = l.alerta && !l.alerta.aceito;
+  return `<div class="card spt" id="prox" style="border-left:5px solid ${pend?'#E3963E':corr?'#B9410F':'var(--green)'}">
+   <h2>${pend?'Confira a leitura':corr?'Corrigindo a leitura':'Leitura'} ${l.ord} de ${arr.length}</h2>
    <div class="mini">${feitas} anotadas · faltam ${arr.length-feitas}${puladas?` · ${puladas} pulada(s)`:''} ${estado}</div>
    <div style="font-size:19px;line-height:1.5;margin:8px 0">${alvo}</div>
    <div class="mini" ${l.emb?'style="color:#B9410F;font-weight:700"':''}>${esc(sub)}</div>
+   ${avisoGeoHTML(l)}
+   ${l.alerta&&l.alerta.aceito?`<div class="mini" style="color:#9A3412;margin-top:6px">Seguiu com aviso (${esc(l.alerta.itens.map(x=>x.titulo.toLowerCase()).join('; '))}). O escritório confere.</div>`:''}
    <div class="gols" style="grid-template-columns:1fr 1fr 1fr;margin-top:10px">
      <div class="gol"><div class="t">1 · SP</div><input class="g" inputmode="decimal" id="g_sp" value="${esc(l.sp||'')}"><button class="sec sinal" data-sinal="g_sp" type="button">± negativo</button></div>
      <div class="gol"><div class="t">2 · voltagem</div><input class="g" inputmode="decimal" id="g_mv" value="${esc(l.mv||'')}"><button class="sec sinal" data-sinal="g_mv" type="button">± negativo</button></div>
      <div class="gol"><div class="t">3 · corrente</div><input class="g" inputmode="decimal" id="g_ma" value="${esc(l.ma||'')}"><button class="sec sinal" data-sinal="g_ma" type="button">± negativo</button></div>
    </div>
-   <button class="big green" id="gOk" style="margin-top:10px">${corr?'Salvar a correção':'Anotar e ir para a próxima'}</button>
+   <button class="big green" id="gOk" style="margin-top:10px">${pend?'Conferir de novo':corr?'Salvar a correção':'Anotar e ir para a próxima'}</button>
    <div class="row" style="gap:8px;margin-top:8px">
      <button class="sec" id="gAnt" ${i<=0?'disabled':''} style="flex:1">← anterior</button>
      <button class="sec" id="gProx" ${i>=arr.length-1?'disabled':''} style="flex:1">próxima →</button>
@@ -964,9 +1049,25 @@ function ligarGeo(f){
     const mv=$('#g_mv').value.trim(), ma=$('#g_ma').value.trim();
     if(!mv || !ma) return toast('Digite o mV e o mA (ou toque em "não deu para medir")');
     const l=arr[i]; l.sp=$('#g_sp').value.trim(); l.mv=mv; l.ma=ma; delete l.pulou;
+    const tinha = !!(l.alerta && !l.alerta.aceito);
+    const al = conferirLeitura(f, i);
+    if(al.length){                                  /* gravada na hora; fica nela até medir de novo ou seguir */
+      l.alerta = { tipos: al.map(x=>x.tipo), itens: al, em: new Date().toISOString(),
+                   valores: [l.sp, l.mv, l.ma], tentativas: ((l.alerta && l.alerta.tentativas)||0) + 1 };
+      gravar(f); GEO_POS[f.id]=i;
+      try{ navigator.vibrate && navigator.vibrate([200,100,200]); }catch(e){}
+      toast(tinha?'Ainda não encaixou — veja o aviso':'Confira esta leitura — veja o aviso',3500);
+      renderGeo(f); atualizarTabelaGeo(f); atualizarCalc(f);
+      const p=$('#prox'); if(p) p.scrollIntoView({behavior:'smooth',block:'start'}); return; }
+    delete l.alerta;
     gravar(f);
-    if(geoCorrigindo(f)){ delete GEO_POS[f.id]; toast(`Leitura ${l.ord} corrigida`); }
+    if(tinha){ delete GEO_POS[f.id]; toast(`Agora encaixou. Leitura ${l.ord} anotada`); }
+    else if(geoCorrigindo(f)){ delete GEO_POS[f.id]; toast(`Leitura ${l.ord} corrigida`); }
     else toast(`Leitura ${l.ord} anotada`);
+    renderGeo(f); atualizarTabelaGeo(f); atualizarCalc(f); };
+  const sg=$('#gSegue'); if(sg) sg.onclick=()=>{ const i=geoIndice(f); if(i<0) return; const l=arr[i];
+    if(l.alerta){ l.alerta.aceito=true; l.alerta.aceitoEm=new Date().toISOString(); }
+    gravar(f); delete GEO_POS[f.id]; toast(`Leitura ${l.ord} seguiu com aviso — o escritório confere`,3500);
     renderGeo(f); atualizarTabelaGeo(f); atualizarCalc(f); };
   const pl=$('#gPula'); if(pl) pl.onclick=()=>{ const i=geoIndice(f); if(i<0) return;
     const l=arr[i]; l.pulou=true; gravar(f); toast(`Leitura ${l.ord} marcada como não medida`); renderGeo(f); atualizarCalc(f);
@@ -1324,7 +1425,10 @@ function desenharEditor(){
   if(ehGeo(f.tipo)){
     if(!f.dados.terreno){ const t=terrenoDaObra(f); if(t){ f.dados.terreno=t; f.dados._terrenoObra=t; gravar(f); } }
     if(GEO_SUG[f.id]===undefined){ GEO_SUG[f.id]=null;
-      sugestaoGeo(f).then(()=>{ if(ABERTA===f.id) desenharEditor(); }); }
+      sugestaoGeo(f).then(sg=>{
+        /* v1.28: terreno já vem escolhido pela geologia do ponto (sem obra e sem escolha) — quem está lá pode trocar */
+        if(sg && sg.estado==='ok' && !sg.perto && !f.dados.terreno){ f.dados.terreno=sg.classe; f.dados._terrenoMapa=sg.classe; gravar(f); }
+        if(ABERTA===f.id) desenharEditor(); }); }
   }
   if(f.tipo==='geof_cam' && !geoPendente(f.dados) && !f.dados.geo_a){   /* ficha antiga: grava a geometria fixa que ela usou */
     f.dados.geo_a=String(GEO.a); f.dados.geo_rem=String(GEO.rem); f.dados.geo_L=String(GEO.L); gravar(f); }
@@ -1490,9 +1594,10 @@ function assinatura(d){ let h=2166136261;
   const s=JSON.stringify([(d.leituras||[]).map(l=>[l.ord,l.pulou?1:0,l.sp,l.mv,l.ma]), d.geo_a, d.geo_rem, d.r_min, d.r_max, d.z_min, d.z_max, d.terreno]);
   for(let i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619); }
   return (h>>>0).toString(36)+':'+s.length; }
-/* O terreno NUNCA é assumido. Vem, nesta ordem:
+/* O terreno vem, nesta ordem:
      1. da obra (o escritório decidiu, viaja no campo.json e fica em cache)
      2. do botão, no campo
+     3. (v1.28) da geologia do ponto, quando o mapa decide (longe de contato) — pré-escolhido, a pessoa troca
    Sem nenhum dos dois o gráfico não é gerado — um padrão errado e silencioso
    é pior que nenhum padrão: em Boa Vista a lógica é invertida e o app
    marcaria argila como alvo. O mapa do ZEE só SUGERE. */
@@ -1555,7 +1660,7 @@ function geoResCam(d, fid){
   const L=geoValidas(d); if(L.length<4) return null;
   const g = geoDe(d);
   const res = window.GEOF.processarCaminhamento({a:g.a, Bx:-g.rem, Nx:g.L+g.rem},
-    L.map(l=>({fixo:l.A, movel:l.M, sp:NUM(l.sp)||0, mv:NUM(l.mv), ma:NUM(l.ma)})));
+    L.map(l=>({fixo:l.A, movel:l.M, sp:NUM(l.sp)||0, mv:NUM(l.mv), ma:NUM(l.ma), avisoCampo:!!l.alerta})));
   /* profundidade do eixo: a mediana investigada calibrada no motor da Natural
      (PROF_NIVEL, feita para a = 20 m e escalada para o espaçamento da ficha) */
   for(const pt of res.pontos){ const z=profNivel(pt.n, g); if(z) pt.z=z; }
@@ -1697,14 +1802,15 @@ function cartaoGrafico(f,b){
   const sug = GEO_SUG[f.id];
   let origem = '';
   if (daObra && f.dados.terreno === daObra) origem = `<div class="mini">Veio da obra, definido no escritório.</div>`;
+  else if (f.dados._terrenoMapa && f.dados.terreno === f.dados._terrenoMapa) origem = `<div class="mini">Escolhido pela geologia do ponto. Se o que você vê no terreno for outro, toque no outro botão.</div>`;
   else if (daObra && tid && tid !== daObra) origem = `<div class="erro">Você mudou o que o escritório definiu (${esc(T[daObra].curto)}). A mudança vai registrada na ficha.</div>`;
   let mapa = '';
   if (sug){
     if (sug.estado === 'ok'){
       const bate = tid && tid === sug.classe;
       mapa = `<div class="nota" style="margin-top:6px">Pelo mapa aqui é <b>${esc(T[sug.classe].curto)}</b> — ${esc(sug.sistema)}${sug.substrato?' · '+esc(sug.substrato):''}${sug.potencial&&!/^s\.i/.test(sug.potencial)?' · '+esc(sug.potencial):''}.
-        <br>${esc(sug.fonte)}${sug.perto?` · <b style="color:var(--err)">a só ${String(sug.kmBorda).replace('.',',')} km do contato — nessa escala o mapa não decide</b>`:` · contato mais próximo a ${String(sug.kmBorda).replace('.',',')} km`}.
-        ${tid&&!bate?'<br><b>Você escolheu diferente do mapa.</b> Pode estar certo: o mapa é 1:500.000 e de 2003.':''}</div>`;
+        <br>${esc(sug.fonte)}${sug.perto?` · <b style="color:var(--err)">a só ${String(sug.kmBorda).replace('.',',')} km do contato — nessa escala o mapa não decide</b>`:sug.kmBorda!=null?` · contato mais próximo a ${String(sug.kmBorda).replace('.',',')} km`:''}.
+        </div>${tid&&!bate?`<div class="erro" style="margin-top:6px"><b>Atenção: você escolheu ${esc(T[tid].curto)}, mas a geologia do ponto é ${esc(T[sug.classe].curto)}.</b> A régua do gráfico inverte entre os dois e a estaca indicada muda. Só mantenha se estiver vendo isso no terreno.</div>`:''}`;
     } else if (sug.estado === 'fora-do-mapa'){
       mapa = `<div class="nota" style="margin-top:6px">${esc(sug.nota)} Aqui não há sugestão: escolha pelo que você vê no terreno.</div>`;
     } else if (sug.estado === 'sem-coordenada'){
