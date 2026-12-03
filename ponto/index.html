@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#113E6B">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ponto Natural">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Ponto · Natural Engenharia</title>
+<style>
+:root{--navy:#113E6B;--green:#19A878;--ink:#1B2430;--muted:#5B6570;--bg:#F3F5F8;--card:#fff;--line:#D9DEE5;--err:#B91C1C;--err-bg:#FEE2E2;--warn:#B45309;--warn-bg:#FEF3C7;--ok-bg:#DCFCE7}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:var(--navy);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;gap:10px}
+header img{height:26px}
+header .t{margin-left:auto;font-weight:700;font-size:15px;opacity:.9}
+main{max-width:560px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+h1{font-size:22px;margin:0 0 6px}
+h2{font-size:18px;margin:0 0 10px}
+.muted{color:var(--muted);font-size:15px}
+.relogio{font-size:52px;font-weight:800;letter-spacing:1px;text-align:center;font-variant-numeric:tabular-nums;color:var(--navy)}
+.data{text-align:center;color:var(--muted);margin-top:-4px}
+button{font:inherit;border:0;border-radius:12px;cursor:pointer}
+.grande{display:block;width:100%;background:var(--green);color:#fff;font-size:24px;font-weight:800;padding:26px 10px;margin:14px 0 8px;box-shadow:0 4px 0 #11805a}
+.grande:active{transform:translateY(3px);box-shadow:0 1px 0 #11805a}
+.sec{display:block;width:100%;background:#fff;color:var(--navy);border:2px solid var(--navy);font-weight:700;padding:14px;margin-top:10px}
+.lnk{background:none;color:var(--navy);text-decoration:underline;padding:8px;font-size:15px}
+.nome{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);padding:16px;margin-bottom:8px;font-size:19px;font-weight:600}
+.marca{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.marca:last-child{border-bottom:0}
+.marca b{font-size:20px;font-variant-numeric:tabular-nums}
+.tag{display:inline-block;font-size:12px;border-radius:8px;padding:2px 7px;margin-left:6px;background:var(--warn-bg);color:var(--warn)}
+.aviso{border-radius:12px;padding:14px;margin-bottom:14px;font-weight:600}
+.aviso.ok{background:var(--ok-bg);color:#14532d}.aviso.warn{background:var(--warn-bg);color:var(--warn)}.aviso.err{background:var(--err-bg);color:var(--err)}
+.tipos{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.tipos button{background:#fff;border:2px solid var(--line);padding:12px 6px;font-weight:700;color:var(--ink)}
+.tipos button.sel{border-color:var(--green);background:var(--ok-bg)}
+/* câmera em tela cheia */
+#cam{position:fixed;inset:0;background:#000;z-index:50;display:none;flex-direction:column}
+#cam video,#cam canvas{flex:1;width:100%;object-fit:cover;min-height:0}
+#cam .guia{position:absolute;left:50%;top:42%;width:62vw;max-width:300px;aspect-ratio:3/4;transform:translate(-50%,-50%);border:4px dashed rgba(255,255,255,.75);border-radius:50%;pointer-events:none}
+#cam .topo{position:absolute;top:calc(12px + env(safe-area-inset-top));left:0;right:0;text-align:center;color:#fff;font-weight:700;font-size:20px;text-shadow:0 1px 4px #000}
+#cam .base{padding:16px 16px calc(16px + env(safe-area-inset-bottom));display:flex;gap:10px;background:#000}
+#cam .base button{flex:1;padding:18px;font-size:19px;font-weight:800}
+#bFoto{background:var(--green);color:#fff}#bVolta{background:#333;color:#fff}
+#gps{position:absolute;bottom:calc(96px + env(safe-area-inset-bottom));left:0;right:0;text-align:center;color:#fff;font-size:14px;text-shadow:0 1px 3px #000}
+/* escritório */
+.tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.tabs button{background:#fff;border:1px solid var(--line);padding:9px 12px;font-weight:700;font-size:15px}
+.tabs button.sel{background:var(--navy);color:#fff;border-color:var(--navy)}
+input,select{font:inherit;width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;margin:4px 0 10px;background:#fff}
+table{border-collapse:collapse;width:100%}
+td,th{border:1px solid #999;padding:4px 5px;font-size:13px;text-align:center}
+.ap{display:flex;gap:8px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:10px 0;flex-wrap:wrap}
+.ap button{padding:8px 10px;font-size:14px;font-weight:700}
+.b-ok{background:var(--green);color:#fff}.b-no{background:var(--err-bg);color:var(--err)}.b-n{background:#e8edf3;color:var(--navy)}
+.mini{width:54px;height:54px;object-fit:cover;border-radius:8px;cursor:pointer;background:#ddd}
+#zoom{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;z-index:60}
+#zoom img{max-width:94vw;max-height:88vh;border-radius:10px}
+.esc{display:none}
+@media print{
+  body{background:#fff}header,.noprint,.tabs,#app>.card:not(.espelho){display:none!important}
+  main{max-width:none;padding:0}.espelho{border:0;padding:0;margin:0;page-break-after:always}
+  .esc{display:block}
+  td,th{border:1.4px solid #000;font-size:11.5px;padding:3.6px 4px;color:#000}
+  .espelho .fim{margin-top:22px;break-inside:avoid}
+  @page{size:A4 portrait;margin:11mm}
+}
+.espelho .cab{display:flex;align-items:center;gap:14px;border-bottom:3px solid var(--navy);padding-bottom:8px;margin-bottom:8px}
+.espelho .cab img{height:34px}
+.espelho .fim{display:flex;gap:30px;margin-top:38px}
+.espelho .fim div{flex:1;border-top:1.5px solid #000;text-align:center;padding-top:4px;font-size:13px}
+tr.fds td{background:#eef1f5}
+</style>
+</head>
+<body>
+<header><img src="../logo-white.png" alt="Natural Engenharia"><span class="t" id="hT">PONTO</span></header>
+<main id="app"><div class="card"><p class="muted">Carregando…</p></div></main>
+
+<div id="cam">
+  <video id="vid" playsinline autoplay muted></video>
+  <div class="guia"></div>
+  <div class="topo" id="camT">Coloque o rosto no círculo</div>
+  <div id="gps">Procurando GPS…</div>
+  <div class="base"><button id="bVolta">Voltar</button><button id="bFoto">TIRAR FOTO</button></div>
+</div>
+<input type="file" id="arq" accept="image/*" capture="user" style="display:none">
+<div id="zoom" onclick="this.style.display='none'"><img id="zoomI" alt=""></div>
+
+<script>
+'use strict';
+const VERSAO = '1.0.0';
+const API = 'https://200-141-22-134.sslip.io/api/ponto';
+const SUPA = 'https://etullpxsdyjlgkyipkkq.supabase.co', SUPA_PUB = 'sb_publishable_OLFTA3UJngcpSht0xrkV-Q_eYSPPgxl';
+const NOMES = {entrada:'Entrada', saida_almoco:'Saída almoço', volta_almoco:'Volta almoço', saida:'Saída'};
+const ORDEM = ['entrada','saida_almoco','volta_almoco','saida'];
+const $ = s => document.querySelector(s);
+const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ls = {get(k){try{return localStorage.getItem(k)}catch(e){return null}}, set(k,v){try{localStorage.setItem(k,v)}catch(e){}}, del(k){try{localStorage.removeItem(k)}catch(e){}}};
+let S = {offset: 0, estado: null, tipo: null, para: null, enviando: false};
+const agora = () => new Date(Date.now() + S.offset);
+const hhmm = d => d.toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit', timeZone:'America/Boa_Vista'});
+function isoLocal(d){ // hora do celular com fuso de Roraima (-04:00)
+  const p = new Date(d.getTime() - 4*3600e3).toISOString().slice(0,19); return p + '-04:00'; }
+
+/* ---------- fila sem internet (IndexedDB) ---------- */
+const DB = {db:null,
+  abrir(){ return this.db ? Promise.resolve(this.db) : new Promise((ok,er)=>{ const r = indexedDB.open('ponto',1);
+    r.onupgradeneeded = () => r.result.createObjectStore('fila',{keyPath:'cid'}); r.onsuccess = () => ok(this.db = r.result); r.onerror = () => er(r.error); }); },
+  async op(modo, f){ const db = await this.abrir(); return new Promise((ok,er)=>{ const t = db.transaction('fila',modo); const s = t.objectStore('fila'); const r = f(s); t.oncomplete = () => ok(r && r.result); t.onerror = () => er(t.error); }); },
+  por(x){ return this.op('readwrite', s => s.put(x)); }, tirar(cid){ return this.op('readwrite', s => s.delete(cid)); }, todos(){ return this.op('readonly', s => s.getAll()); }
+};
+
+async function api(caminho, corpo, cab = {}){
+  const h = {...cab}; const tok = ls.get('ponto_token'); if (tok) h['X-Ponto-Token'] = tok;
+  if (corpo) h['Content-Type'] = 'application/json';
+  const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 25000);
+  try {
+    const r = await fetch(API + caminho, {method: corpo ? 'POST' : 'GET', headers: h, body: corpo ? JSON.stringify(corpo) : undefined, signal: ctl.signal});
+    let j = {}; try { j = await r.json(); } catch(e) {}
+    if (!r.ok) { const e = new Error(j.erro || ('erro ' + r.status)); e.cod = r.status; throw e; }
+    return j;
+  } finally { clearTimeout(tm); }
+}
+const semRede = e => !e.cod || e.cod >= 500;   // sem resposta, ou servidor fora: vai para a fila
+
+/* ---------- telas do funcionário ---------- */
+async function inicio(){
+  if (location.hash === '#escritorio') return Esc.abrir();
+  if (!ls.get('ponto_token')) return escolherNome();
+  try { S.estado = await api('/estado'); S.offset = new Date(S.estado.horaServidor) - Date.now(); ls.set('ponto_estado', JSON.stringify(S.estado)); }
+  catch(e){
+    if (e.cod === 401) { ls.del('ponto_token'); return escolherNome(); }
+    S.estado = JSON.parse(ls.get('ponto_estado') || 'null');
+    if (!S.estado) return tela(`<div class="card"><h1>Sem internet</h1><p>Abra o app uma vez com internet para começar.</p><button class="sec" onclick="inicio()">Tentar de novo</button></div>`);
+    S.estado.semRede = true;
+  }
+  if (S.estado.status === 'pendente') return aguardando();
+  if (S.estado.status !== 'liberado') return tela(`<div class="card"><h1>Celular bloqueado</h1><p>Fale com o escritório.</p></div>`);
+  principal(); enviarFila();
+}
+
+function tela(h){ $('#app').innerHTML = h + `<div class="noprint" style="text-align:center;margin-top:18px"><button class="lnk" onclick="location.hash='#escritorio';inicio()">Escritório</button><div class="muted" style="font-size:12px">v${VERSAO}</div></div>`; }
+
+async function escolherNome(){
+  tela(`<div class="card"><h1>Quem é você?</h1><p class="muted">Toque no seu nome. Só precisa fazer isso uma vez neste celular.</p><div id="lista">Carregando…</div></div>`);
+  try { const j = await api('/equipe');
+    $('#lista').innerHTML = j.equipe.map(f => `<button class="nome" data-id="${esc(f.id)}" data-n="${esc(f.nome)}">${esc(f.nome)}</button>`).join('');
+    $('#lista').onclick = async ev => { const b = ev.target.closest('.nome'); if (!b) return;
+      if (!confirm('Você é ' + b.dataset.n + '?')) return;
+      try { const r = await api('/aparelho', {funcId: b.dataset.id, aparelho: navigator.userAgent.slice(0,150)}); ls.set('ponto_token', r.token); inicio(); }
+      catch(e){ alert(e.message); } };
+  } catch(e){ $('#lista').innerHTML = `<p class="aviso err">Sem internet. Precisa de internet só nesta primeira vez.</p><button class="sec" onclick="inicio()">Tentar de novo</button>`; }
+}
+
+function aguardando(){
+  tela(`<div class="card"><h1>Olá, ${esc(S.estado.nome)}!</h1><p class="aviso warn">Seu celular foi cadastrado. Agora o escritório precisa LIBERAR. Avise a Giselle.</p><p class="muted">Esta tela muda sozinha quando for liberado.</p><button class="lnk" onclick="ls.del('ponto_token');inicio()">Não sou eu — trocar nome</button></div>`);
+  clearTimeout(S.tEsp); S.tEsp = setTimeout(inicio, 15000);
+}
+
+async function principal(msg){
+  const e = S.estado, fila = await DB.todos().catch(() => []);
+  const minhaFila = fila.filter(x => !x.paraFuncId);
+  const hoje = [...(e.hoje || []).map(m => ({...m, ok: true})), ...minhaFila.map(x => ({tipo: x.tipo, hora: x.horaCelular, fila: true}))]
+    .sort((a,b) => (a.hora||'').localeCompare(b.hora||''));
+  const prox = hoje.length ? (ORDEM[ORDEM.indexOf(hoje[hoje.length-1].tipo)+1] || 'entrada') : 'entrada';
+  if (!S.tipo) S.tipo = prox;
+  tela(`${msg ? `<div class="aviso ${msg[0]}">${msg[1]}</div>` : ''}
+  ${fila.length ? `<div class="aviso warn">${fila.length} marcação(ões) guardada(s) no celular. Vão sozinhas quando tiver internet.</div>` : ''}
+  <div class="card">
+    <div class="muted" style="text-align:center">${esc(e.nome)}</div>
+    <div class="relogio" id="rel">--:--</div><div class="data" id="dat"></div>
+    <button class="grande" id="bBater">BATER ${esc(NOMES[S.tipo]).toUpperCase()}</button>
+    <details><summary class="muted" style="cursor:pointer;padding:6px 0">Não é essa? Escolher outra</summary>
+      <div class="tipos">${ORDEM.map(t => `<button data-t="${t}" class="${t===S.tipo?'sel':''}">${NOMES[t]}</button>`).join('')}</div></details>
+  </div>
+  <div class="card"><h2>Hoje</h2>${hoje.length ? hoje.map(m => `<div class="marca"><span>${NOMES[m.tipo]||m.tipo}${m.fila?'<span class="tag">no celular</span>':''}${m.offline?'<span class="tag">sem internet</span>':''}</span><b>${m.hora ? hhmm(new Date(m.hora)) : ''}</b></div>`).join('') : '<p class="muted">Nenhuma marcação ainda.</p>'}</div>
+  ${e.podeMarcarOutros ? `<div class="card"><h2>Encarregado</h2><p class="muted">Para quem está sem celular. A selfie tem de ser da pessoa.</p><select id="selP"><option value="">Escolha a pessoa…</option>${(e.equipe||[]).map(f=>`<option value="${esc(f.id)}">${esc(f.nome)}</option>`).join('')}</select><div class="tipos" id="tP">${ORDEM.map(t=>`<button data-t="${t}">${NOMES[t]}</button>`).join('')}</div></div>` : ''}`);
+  $('#bBater').onclick = () => bater(S.tipo, null);
+  document.querySelectorAll('details .tipos button').forEach(b => b.onclick = () => { S.tipo = b.dataset.t; principal(); });
+  if (e.podeMarcarOutros) $('#tP').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; const p = $('#selP').value;
+    if (!p) return alert('Escolha a pessoa primeiro.'); const nm = $('#selP').selectedOptions[0].textContent;
+    if (confirm(`Marcar ${NOMES[b.dataset.t]} para ${nm}?`)) bater(b.dataset.t, {id: p, nome: nm}); };
+  relogio();
+}
+function relogio(){ clearInterval(S.tRel); const f = () => { const r = $('#rel'); if (!r) return clearInterval(S.tRel); const d = agora();
+  r.textContent = hhmm(d); $('#dat').textContent = d.toLocaleDateString('pt-BR', {weekday:'long', day:'2-digit', month:'long', timeZone:'America/Boa_Vista'}); };
+  f(); S.tRel = setInterval(f, 1000); }
+
+/* ---------- bater: câmera + GPS ---------- */
+let stream = null, pos = null, gpsW = null;
+async function bater(tipo, para){
+  pos = null; S.tipo = tipo; S.paraAtual = para;
+  $('#camT').textContent = (para ? para.nome + ' — ' : '') + NOMES[tipo] + ': rosto no círculo';
+  $('#gps').textContent = 'Procurando GPS…';
+  if (navigator.geolocation) gpsW = navigator.geolocation.watchPosition(p => { if (!pos || p.coords.accuracy < pos.coords.accuracy) pos = p;
+      $('#gps').textContent = 'GPS ok (' + Math.round(pos.coords.accuracy) + ' m)'; },
+    () => { $('#gps').textContent = 'GPS desligado — ligue a localização do celular'; }, {enableHighAccuracy: true, maximumAge: 30000, timeout: 20000});
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'user', width: {ideal: 720}}, audio: false});
+    $('#vid').srcObject = stream; $('#cam').style.display = 'flex'; history.pushState({cam:1}, '');
+  } catch(e){ $('#arq').value = ''; $('#arq').click(); }   // sem acesso à câmera ao vivo: abre a câmera do sistema
+}
+function fecharCam(){ if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; $('#cam').style.display = 'none';
+  if (gpsW != null) navigator.geolocation.clearWatch(gpsW); gpsW = null; }
+$('#bVolta').onclick = () => { fecharCam(); if (history.state && history.state.cam) history.back(); };
+window.addEventListener('popstate', () => { if (stream) fecharCam(); });
+$('#bFoto').onclick = async () => { const v = $('#vid'); if (!v.videoWidth) return;
+  const b = await carimbar(v, v.videoWidth, v.videoHeight, true); fecharCam(); if (history.state && history.state.cam) history.back(); registrar(b); };
+$('#arq').onchange = async ev => { const f = ev.target.files[0]; if (!f) return; const img = new Image(); img.src = URL.createObjectURL(f);
+  await img.decode().catch(()=>{}); const b = await carimbar(img, img.naturalWidth, img.naturalHeight, false);
+  if (gpsW == null || !pos) await new Promise(r => setTimeout(r, 2500)); if (gpsW != null) navigator.geolocation.clearWatch(gpsW); gpsW = null; registrar(b); };
+
+async function carimbar(src, w, h, espelhar){
+  const L = 540, H = Math.round(L * h / w), c = document.createElement('canvas'); c.width = L; c.height = H; const x = c.getContext('2d');
+  if (espelhar) { x.translate(L, 0); x.scale(-1, 1); } x.drawImage(src, 0, 0, L, H); x.setTransform(1,0,0,1,0,0);
+  const d = agora(), nome = S.paraAtual ? S.paraAtual.nome : S.estado.nome;
+  const linhas = [nome + ' — ' + NOMES[S.tipo], d.toLocaleDateString('pt-BR',{timeZone:'America/Boa_Vista'}) + ' ' + d.toLocaleTimeString('pt-BR',{timeZone:'America/Boa_Vista'}),
+    pos ? pos.coords.latitude.toFixed(6) + ', ' + pos.coords.longitude.toFixed(6) + ' (±' + Math.round(pos.coords.accuracy) + ' m)' : 'sem GPS', 'Natural Engenharia · Ponto'];
+  x.fillStyle = 'rgba(17,62,107,.82)'; x.fillRect(0, H - 92, L, 92); x.fillStyle = '#fff'; x.font = 'bold 19px system-ui,sans-serif';
+  linhas.forEach((t, i) => { x.font = (i ? '' : 'bold ') + (i ? 16 : 19) + 'px system-ui,sans-serif'; x.fillText(t, 10, H - 68 + i * 20); });
+  return c.toDataURL('image/jpeg', 0.72);
+}
+
+async function registrar(foto){
+  const m = {cid: (Date.now().toString(36) + Math.random().toString(36).slice(2,8)).replace(/[^a-z0-9]/g,''), tipo: S.tipo, foto,
+    horaCelular: isoLocal(new Date()), lat: pos ? pos.coords.latitude : null, lon: pos ? pos.coords.longitude : null,
+    precisao: pos ? pos.coords.accuracy : null, paraFuncId: S.paraAtual ? S.paraAtual.id : null, paraNome: S.paraAtual ? S.paraAtual.nome : null};
+  await DB.por(m).catch(()=>{});
+  tela(`<div class="card"><h1>Enviando…</h1><p class="muted">Não feche o app.</p></div>`);
+  try { const r = await api('/marcar', m); await DB.tirar(m.cid);
+    try { S.estado = await api('/estado'); } catch(e){}
+    S.tipo = null;
+    const quem = m.paraNome ? m.paraNome + ': ' : '';
+    principal(['ok', `✔ ${quem}${NOMES[m.tipo]} registrada às ${hhmm(new Date(r.marcacao.hora))}${r.repetida ? ' (já estava registrada)' : ''}`]);
+  } catch(e){
+    if (semRede(e)) { m.offline = true; await DB.por(m).catch(()=>{}); principal(['warn', `Sem internet: ${NOMES[m.tipo]} guardada no celular às ${hhmm(new Date())}. Vai sozinha quando voltar a internet.`]); }
+    else { await DB.tirar(m.cid); principal(['err', 'Não registrou: ' + e.message]); }
+  }
+}
+
+async function enviarFila(){
+  if (S.enviando) return; S.enviando = true;
+  try { const fila = await DB.todos(); let mudou = false;
+    for (const m of fila) { try { await api('/marcar', {...m, offline: true}); await DB.tirar(m.cid); mudou = true; }
+      catch(e){ if (semRede(e)) break; await DB.tirar(m.cid); mudou = true; } }
+    if (mudou && $('#bBater')) { try { S.estado = await api('/estado'); } catch(e){} principal(['ok', 'Marcações guardadas no celular foram enviadas.']); }
+  } catch(e){} finally { S.enviando = false; }
+}
+window.addEventListener('online', enviarFila);
+setInterval(enviarFila, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && $('#bBater')) inicio(); });
+
+/* ---------- ESCRITÓRIO (login do painel) ---------- */
+const Esc = {
+  tok: null, aba: 'aparelhos', dados: null,
+  async abrir(){
+    $('#hT').textContent = 'PONTO · ESCRITÓRIO';
+    try { this.tok = sessionStorage.getItem('ponto_adm'); } catch(e){}
+    if (!this.tok) return this.login();
+    this.render();
+  },
+  login(){
+    tela(`<div class="card"><h1>Escritório</h1><p class="muted">Mesmo login do painel.</p>
+      <input id="em" type="email" placeholder="e-mail" autocomplete="username"><input id="se" type="password" placeholder="senha" autocomplete="current-password">
+      <button class="grande" style="font-size:19px;padding:16px" id="bEnt">ENTRAR</button><button class="lnk" onclick="location.hash='';$('#hT').textContent='PONTO';inicio()">Voltar ao ponto</button><p id="lm" class="muted"></p></div>`);
+    $('#bEnt').onclick = async () => { $('#lm').textContent = 'Entrando…';
+      try { const r = await fetch(SUPA + '/auth/v1/token?grant_type=password', {method:'POST', headers:{apikey: SUPA_PUB, 'Content-Type':'application/json'}, body: JSON.stringify({email: $('#em').value.trim(), password: $('#se').value})});
+        const j = await r.json(); if (!j.access_token) throw new Error('e-mail ou senha errados');
+        this.tok = j.access_token; try { sessionStorage.setItem('ponto_adm', this.tok); } catch(e){} this.render();
+      } catch(e){ $('#lm').textContent = e.message; } };
+  },
+  async get(c){ try { return await api(c, null, {Authorization: 'Bearer ' + this.tok}); } catch(e){ if (e.cod === 401 || e.cod === 403) { try{sessionStorage.removeItem('ponto_adm')}catch(x){} this.tok = null; this.login(); } throw e; } },
+  async post(c, b){ return api(c, b, {Authorization: 'Bearer ' + this.tok}); },
+  render(){
+    tela(`<div class="tabs noprint">${[['aparelhos','Celulares'],['hoje','Hoje'],['mes','Espelho do mês']].map(([k,t]) => `<button class="${this.aba===k?'sel':''}" data-a="${k}">${t}</button>`).join('')}<button data-a="sair">Sair</button></div><div id="esc"><div class="card">Carregando…</div></div>`);
+    document.querySelector('.tabs').onclick = ev => { const b = ev.target.closest('button'); if (!b) return;
+      if (b.dataset.a === 'sair') { try{sessionStorage.removeItem('ponto_adm')}catch(e){} location.hash=''; $('#hT').textContent='PONTO'; return inicio(); }
+      this.aba = b.dataset.a; this.render(); };
+    this[this.aba]().catch(e => { const el = $('#esc'); if (el) el.innerHTML = `<div class="aviso err">${esc(e.message)}</div>`; });
+  },
+  async aparelhos(){
+    const j = await this.get('/adm/aparelhos');
+    $('#esc').innerHTML = `<div class="card"><h2>Celulares cadastrados</h2><p class="muted">Pendente = a pessoa escolheu o nome e espera você liberar. Confira se é ela mesma antes. "Encarregado" pode marcar pelos outros.</p>
+      ${j.aparelhos.length ? j.aparelhos.map(a => `<div class="ap"><div><b>${esc(a.nome)}</b> <span class="tag" style="${a.status==='liberado'?'background:var(--ok-bg);color:#14532d':a.status==='bloqueado'?'background:var(--err-bg);color:var(--err)':''}">${a.status}</span>${a.podeMarcarOutros?'<span class="tag" style="background:#e8edf3;color:var(--navy)">encarregado</span>':''}${a.cobrar===false?'<span class="tag">sem lembrete</span>':''}
+        <div class="muted" style="font-size:12px">${esc((a.aparelho||'').replace(/Mozilla\/5.0 \(|\) AppleWebKit.*/g,''))} · ${a.criadoEm ? new Date(a.criadoEm).toLocaleDateString('pt-BR') : ''}</div></div>
+        <div>${a.status!=='liberado'?`<button class="b-ok" data-i="${a.id}" data-s="liberado">Liberar</button>`:''}${a.status!=='bloqueado'?` <button class="b-no" data-i="${a.id}" data-s="bloqueado">Bloquear</button>`:''}
+        ${a.status==='liberado'?` <button class="b-n" data-i="${a.id}" data-e="${a.podeMarcarOutros?0:1}">${a.podeMarcarOutros?'Tirar encarregado':'Encarregado'}</button> <button class="b-n" data-i="${a.id}" data-c="${a.cobrar===false?1:0}">${a.cobrar===false?'Ligar lembrete':'Sem lembrete'}</button>`:''}</div></div>`).join('') : '<p class="muted">Ninguém cadastrou ainda. Mande o link do app para a equipe.</p>'}
+      <p class="muted" style="margin-top:14px">Link para a equipe: <b>geologoygor.github.io/natural-campo/ponto/</b></p></div>`;
+    $('#esc').onclick = async ev => { const b = ev.target.closest('button[data-i]'); if (!b) return; const c = {id: b.dataset.i};
+      if (b.dataset.s) c.status = b.dataset.s; if (b.dataset.e) c.podeMarcarOutros = b.dataset.e === '1'; if (b.dataset.c) c.cobrar = b.dataset.c === '1';
+      if (c.status === 'bloqueado' && !confirm('Bloquear este celular?')) return;
+      try { await this.post('/adm/aparelho', c); this.aparelhos(); } catch(e){ alert(e.message); } };
+  },
+  async carregarMes(mes){ if (!this.dados || this.dados.mes !== mes) this.dados = await this.get('/adm/mes?mes=' + mes); return this.dados; },
+  async hoje(){
+    const dia = new Date(Date.now() - 4*3600e3).toISOString().slice(0,10); this.dados = null;
+    const j = await this.carregarMes(dia.slice(0,7)); const ms = j.marcacoes.filter(m => m.dia === dia);
+    const por = {}; ms.forEach(m => (por[m.nome] = por[m.nome] || []).push(m));
+    $('#esc').innerHTML = `<div class="card"><h2>Hoje · ${dia.split('-').reverse().join('/')}</h2>${Object.keys(por).length ? Object.entries(por).map(([n, l]) =>
+      `<div style="margin-bottom:12px"><b>${esc(n)}</b>${l.map(m => this.linha(m)).join('')}</div>`).join('') : '<p class="muted">Ninguém bateu ainda.</p>'}</div>` + this.formLancar(j.equipe);
+    this.ligarLinhas();
+  },
+  linha(m){
+    const mapa = m.lat ? `<a href="https://maps.google.com/?q=${m.lat},${m.lon}" target="_blank" rel="noopener">mapa</a>` : 'sem GPS';
+    return `<div class="marca" style="${m.anulada?'opacity:.45;text-decoration:line-through':''}"><span>${m.foto?`<img class="mini" data-f="${esc(m.foto)}" alt="">`:''}</span>
+      <span style="flex:1;padding-left:10px">${NOMES[m.tipo]} <b>${hhmm(new Date(m.hora))}</b> · ${mapa}${m.porNome?`<span class="tag">por ${esc(m.porNome)}</span>`:''}${(m.avisos||[]).map(a=>`<span class="tag">${esc(a)}</span>`).join('')}${m.anulada?`<span class="tag">anulada: ${esc(m.anuladaMotivo)}</span>`:''}</span>
+      ${m.anulada?'':`<button class="b-no noprint" data-anu="${esc(m.id)}" style="padding:6px 8px;font-size:13px">Anular</button>`}</div>`;
+  },
+  ligarLinhas(){
+    document.querySelectorAll('img.mini').forEach(async i => { try { i.src = (await this.get('/adm/foto?caminho=' + encodeURIComponent(i.dataset.f))).url; } catch(e){} i.onclick = () => { $('#zoomI').src = i.src; $('#zoom').style.display = 'flex'; }; });
+    document.querySelectorAll('[data-anu]').forEach(b => b.onclick = async () => { const mo = prompt('Motivo para anular (fica registrado):'); if (!mo) return;
+      try { await this.post('/adm/anular', {id: b.dataset.anu, motivo: mo}); this.dados = null; this[this.aba](); } catch(e){ alert(e.message); } });
+    const f = $('#fLan'); if (f) f.onsubmit = async ev => { ev.preventDefault();
+      try { await this.post('/adm/lancar', {funcId: $('#lP').value, tipo: $('#lT').value, hora: $('#lH').value, motivo: $('#lM').value}); this.dados = null; alert('Lançada.'); this[this.aba](); } catch(e){ alert(e.message); } };
+  },
+  formLancar(eq){ return `<div class="card noprint"><h2>Lançar marcação esquecida</h2><p class="muted">Só com confirmação do encarregado ou atestado. Fica marcada como lançada pelo escritório.</p><form id="fLan">
+    <select id="lP" required><option value="">Pessoa…</option>${eq.map(f=>`<option value="${esc(f.id)}">${esc(f.nome)}</option>`).join('')}</select>
+    <select id="lT">${ORDEM.map(t=>`<option value="${t}">${NOMES[t]}</option>`).join('')}</select><input id="lH" type="datetime-local" required><input id="lM" placeholder="Motivo (ex.: esqueceu, confirmado pelo Jeovane)" required>
+    <button class="sec" type="submit">Lançar</button></form></div>`; },
+  async mes(){
+    const mes = this.mesSel || new Date(Date.now() - 4*3600e3).toISOString().slice(0,7);
+    const j = await this.carregarMes(mes);
+    const pessoas = [...new Set(j.marcacoes.map(m => m.funcId))].map(id => ({id, nome: (j.marcacoes.find(m => m.funcId === id) || {}).nome})).sort((a,b) => a.nome.localeCompare(b.nome));
+    const sel = this.pessoa || 'todos';
+    $('#esc').innerHTML = `<div class="card noprint"><h2>Espelho do mês</h2><p class="muted">Imprima, cada um assina, e a Giselle digitaliza para o contador até o dia 30.</p>
+      <input type="month" id="mM" value="${mes}"><select id="mP"><option value="todos">Todos (uma folha por pessoa)</option>${pessoas.map(p=>`<option value="${esc(p.id)}" ${p.id===sel?'selected':''}>${esc(p.nome)}</option>`).join('')}</select>
+      <button class="grande" style="font-size:19px;padding:16px" onclick="window.print()">IMPRIMIR / SALVAR PDF</button></div>` +
+      (pessoas.length ? pessoas.filter(p => sel === 'todos' || p.id === sel).map(p => this.folha(p, mes, j.marcacoes.filter(m => m.funcId === p.id && !m.anulada))).join('') : '<div class="card"><p class="muted">Nenhuma marcação neste mês.</p></div>') +
+      (sel !== 'todos' ? `<div class="card noprint"><h2>Marcações e fotos</h2>${j.marcacoes.filter(m => m.funcId === sel).map(m => `<div class="muted" style="margin-top:6px">${m.dia.split('-').reverse().join('/')}</div>` + this.linha(m)).join('')}</div>` : '') + this.formLancar(j.equipe);
+    $('#mM').onchange = e => { this.mesSel = e.target.value; this.render(); };
+    $('#mP').onchange = e => { this.pessoa = e.target.value; this.render(); };
+    this.ligarLinhas();
+  },
+  folha(p, mes, ms){
+    const [a, mm] = mes.split('-').map(Number), n = new Date(a, mm, 0).getDate(); let total = 0;
+    const dias = []; const sem = ['dom','seg','ter','qua','qui','sex','sáb'];
+    for (let d = 1; d <= n; d++) {
+      const dia = `${mes}-${String(d).padStart(2,'0')}`, l = ms.filter(m => m.dia === dia), wd = new Date(a, mm-1, d).getDay();
+      const h = t => { const x = l.filter(m => m.tipo === t); return x.length ? x.map(m => hhmm(new Date(m.hora)) + (m.offline||m.manual||(m.avisos||[]).length?'*':'')).join(' / ') : ''; };
+      const t = tp => { const x = l.find(m => m.tipo === tp); return x ? new Date(x.hora).getTime() : null; };
+      let min = 0; const e = t('entrada'), sa = t('saida_almoco'), va = t('volta_almoco'), s = t('saida');
+      if (e && sa) min += (sa - e) / 6e4; if (va && s) min += (s - va) / 6e4; if (e && s && !sa && !va) min += (s - e) / 6e4;
+      total += min; const obs = l.flatMap(m => (m.porNome ? ['marcado por ' + m.porNome] : []).concat(m.avisos || [])).join('; ');
+      dias.push(`<tr class="${wd===0||wd===6?'fds':''}"><td>${String(d).padStart(2,'0')} ${sem[wd]}</td><td>${h('entrada')}</td><td>${h('saida_almoco')}</td><td>${h('volta_almoco')}</td><td>${h('saida')}</td><td>${min ? Math.floor(min/60)+'h'+String(Math.round(min%60)).padStart(2,'0') : ''}</td><td style="text-align:left;font-size:11px">${esc(obs).slice(0,90)}</td></tr>`);
+    }
+    const nomeMes = new Date(a, mm-1, 1).toLocaleDateString('pt-BR', {month:'long', year:'numeric'});
+    return `<div class="card espelho"><div class="cab"><img src="../logo-color.png" alt="Natural Engenharia"><div><b style="font-size:17px">ESPELHO DE PONTO — ${nomeMes.toUpperCase()}</b><div class="muted" style="font-size:13px">Natural Engenharia LTDA · Jornada contratual 08:00–12:00 e 14:00–18:00</div></div></div>
+      <p style="margin:4px 0 8px"><b>Funcionário:</b> ${esc(p.nome)}</p>
+      <table><thead><tr><th>Dia</th><th>Entrada</th><th>Saída almoço</th><th>Volta almoço</th><th>Saída</th><th>Horas</th><th>Observação</th></tr></thead><tbody>${dias.join('')}</tbody>
+      <tfoot><tr><th colspan="5" style="text-align:right">Total de horas registradas</th><th>${Math.floor(total/60)}h${String(Math.round(total%60)).padStart(2,'0')}</th><th></th></tr></tfoot></table>
+      <p style="font-size:11px;margin:6px 0 0">* marcação feita sem internet, lançada pelo escritório ou com aviso (ver observação). Registros com selfie, GPS e hora do servidor guardados pela empresa.</p>
+      <div class="fim"><div>Assinatura do funcionário</div><div>Natural Engenharia LTDA</div></div></div>`;
+  }
+};
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+inicio();
+</script>
+</body>
+</html>
