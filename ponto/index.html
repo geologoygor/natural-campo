@@ -61,6 +61,8 @@ td,th{border:1px solid #999;padding:4px 5px;font-size:13px;text-align:center}
 #zoom{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;z-index:60}
 #zoom img{max-width:94vw;max-height:88vh;border-radius:10px}
 .esc{display:none}
+html.embed header,html.embed .rodape,html.embed [data-a="sair"]{display:none!important}
+html.embed main{max-width:none;padding:8px}
 @media print{
   body{background:#fff}header,.noprint,.tabs,#app>.card:not(.espelho){display:none!important}
   main{max-width:none;padding:0}.espelho{border:0;padding:0;margin:0;page-break-after:always}
@@ -92,7 +94,9 @@ tr.fds td{background:#eef1f5}
 
 <script>
 'use strict';
-const VERSAO = '1.0.0';
+const VERSAO = '1.1.0';
+const EMBED = /[?&]embed=1/.test(location.search);   // aberto dentro do painel ADM
+if (EMBED) document.documentElement.classList.add('embed');
 const API = 'https://200-141-22-134.sslip.io/api/ponto';
 const SUPA = 'https://etullpxsdyjlgkyipkkq.supabase.co', SUPA_PUB = 'sb_publishable_OLFTA3UJngcpSht0xrkV-Q_eYSPPgxl';
 const NOMES = {entrada:'Entrada', saida_almoco:'Saída almoço', volta_almoco:'Volta almoço', saida:'Saída'};
@@ -129,7 +133,7 @@ const semRede = e => !e.cod || e.cod >= 500;   // sem resposta, ou servidor fora
 
 /* ---------- telas do funcionário ---------- */
 async function inicio(){
-  if (location.hash === '#escritorio') return Esc.abrir();
+  if (location.hash.startsWith('#escritorio')) return Esc.abrir();
   if (!ls.get('ponto_token')) return escolherNome();
   try { S.estado = await api('/estado'); S.offset = new Date(S.estado.horaServidor) - Date.now(); ls.set('ponto_estado', JSON.stringify(S.estado)); }
   catch(e){
@@ -143,7 +147,7 @@ async function inicio(){
   principal(); enviarFila();
 }
 
-function tela(h){ $('#app').innerHTML = h + `<div class="noprint" style="text-align:center;margin-top:18px"><button class="lnk" onclick="location.hash='#escritorio';inicio()">Escritório</button><div class="muted" style="font-size:12px">v${VERSAO}</div></div>`; }
+function tela(h){ $('#app').innerHTML = h + `<div class="noprint rodape" style="text-align:center;margin-top:18px"><button class="lnk" onclick="location.hash='#escritorio';inicio()">Escritório</button><div class="muted" style="font-size:12px">v${VERSAO}</div></div>`; }
 
 async function escolherNome(){
   tela(`<div class="card"><h1>Quem é você?</h1><p class="muted">Toque no seu nome. Só precisa fazer isso uma vez neste celular.</p><div id="lista">Carregando…</div></div>`);
@@ -259,7 +263,9 @@ const Esc = {
   tok: null, aba: 'aparelhos', dados: null,
   async abrir(){
     $('#hT').textContent = 'PONTO · ESCRITÓRIO';
-    try { this.tok = sessionStorage.getItem('ponto_adm'); } catch(e){}
+    const m = location.hash.match(/[#&]t=([^&]+)/);   // token entregue pelo painel ADM
+    if (m) { this.tok = decodeURIComponent(m[1]); try { sessionStorage.setItem('ponto_adm', this.tok); history.replaceState(null, '', location.pathname + location.search + '#escritorio'); } catch(e){} }
+    else { try { this.tok = sessionStorage.getItem('ponto_adm'); } catch(e){} }
     if (!this.tok) return this.login();
     this.render();
   },

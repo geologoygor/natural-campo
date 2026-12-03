@@ -1,7 +1,7 @@
 /* Ponto · Natural Engenharia — service worker
    Rede primeiro (versão nova sempre); sem internet abre a cópia do celular.
    A API do ponto NUNCA passa pelo cache: marcação sem internet fica na fila do próprio app. */
-const V = 'ponto-v1.0.0';
+const V = 'ponto-v1.1.0';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', '../logo-white.png', '../logo-color.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('ponto-') && k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
