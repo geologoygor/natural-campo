@@ -1,10 +1,10 @@
 /* Campo · Natural Engenharia — service worker
    Rede primeiro (pega sempre a versão nova e os SOPs atualizados);
    sem internet, usa a cópia guardada no celular. */
-const V = 'campo-v1.28.1';
+const V = 'campo-v1.29.0';
 const ESPERA_REDE = 4000; // sinal fraco: depois de 4 s abre a cópia do celular em vez de tela branca
 const FONTES = 'campo-fontes'; // não muda de versão: a fonte baixada uma vez fica
-const SHELL = ['./', 'index.html', 'fichas.js', 'geofisica.js', 'mapas.js', 'manifest.webmanifest', 'logo-white.png', 'logo-color.png', 'icon-192.png', 'icon-512.png', 'campo.json', 'hidrogeo.json', 'COMO_ANDAR_CAMINHAMENTO.png', 'COMO_ABRIR_SEV.png'];
+const SHELL = ['./', 'index.html', 'fichas.js', 'geofisica.js', 'mapas.js', 'levantamento3d.js', 'manifest.webmanifest', 'logo-white.png', 'logo-color.png', 'icon-192.png', 'icon-512.png', 'campo.json', 'hidrogeo.json', 'COMO_ANDAR_CAMINHAMENTO.png', 'COMO_ABRIR_SEV.png'];
 const PAPEL = ['papel_FC-SPT.pdf', 'papel_FC-POCO-teste-entrega.pdf', 'papel_FC-POCO-completa.pdf', 'papel_FC-SPT_p1.jpg', 'papel_FC-POCO-completa_p1.jpg', 'papel_FC-POCO-completa_p2.jpg', 'papel_FC-POCO-completa_p3.jpg']; // fichas de papel para imprimir sem internet
 const LIBS = 'campo-libs'; // leitores de PDF e GeoTIFF dos mapas (v1.21.0): baixados uma vez, ficam para usar sem internet
 const LIBS_URL = ['https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js', 'https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js'];

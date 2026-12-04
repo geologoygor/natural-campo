@@ -263,13 +263,14 @@ button.mini{padding:8px 12px;font-size:14px;margin-top:6px}
 <script src="geofisica.js?v=1.26.7"></script>
 <script src="fichas.js?v=1.26.7"></script>
 <script src="mapas.js?v=1.26.7"></script>
+<script src="levantamento3d.js?v=1.29.0"></script>
 <script>
 /* ============================================================
    CAMPO · Natural Engenharia — app de campo (PWA)
    Fonte da verdade: painel (via campo.json exportado). O app só lê.
    Envio: Apps Script (Robô de Campo) grava em 03_CAMPO da obra.
    ============================================================ */
-const APP_VERSAO = '1.28.1';
+const APP_VERSAO = '1.29.0';
 const CFG_PADRAO = {
   script: 'https://script.google.com/macros/s/AKfycbx2mpnzRDmODfpWl3qX_fLr80RYK09kOIikrvhDUxU0vBzJC3RvL6ol93gADXptqkVF/exec', // Robô de Campo (Apps Script). Pode ser ajustada em Ajustes.
   token: 'natural-campo-2026',
@@ -610,6 +611,7 @@ const p2 = n => String(n).padStart(2,'0');
 const carimboArq = d => `${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
 async function enfileirarFoto(blobOriginal, opts){
   // opts: {slot, slotTitulo, fonte:'camera'|'galeria', dataOrig, gpsOrig, extra}
+  if(opts.extra&&opts.extra.l3d&&window.L3D) return L3D.guardarFoto(blobOriginal, opts); /* v1.29.0: foto do levantamento 3D vai sem carimbo e na resolução cheia */
   const ob=obraAtual(); if(!ob) return toast('Escolha a obra primeiro');
   let pos=null, fonte=null, data=new Date();
   if(opts.fonte==='camera'){ pos=posFresca(); fonte=pos?'aparelho':null; }
@@ -844,6 +846,7 @@ async function ligarStream(){
   const tr=CAM.stream.getVideoTracks()[0];
   if(CAM.modo!=='video'){ // iPhone costuma entregar menos do que pediram: pede o máximo que o aparelho diz ter
     try{ const cap=tr.getCapabilities&&tr.getCapabilities(); if(cap&&cap.width&&cap.height) await tr.applyConstraints({width:{ideal:cap.width.max}, height:{ideal:cap.height.max}}); }catch(e){}
+    if(window.L3D) await L3D.aposStream(tr); /* v1.29.0: zoom travado no levantamento 3D (1×; 3× só no passo "No alto") */
   }
   $('#video').srcObject=CAM.stream; try{ $('#video').play().catch(()=>{}); }catch(_){} mostrarResolucao();
   /* o sistema pode cortar a câmera (outro app, ligação, tela apagada): se a imagem cair com o app na frente, religa sozinho */
@@ -1223,12 +1226,12 @@ function render(){
   if(!ob){ $('#hTit').textContent='Campo'; $('#hSub').textContent='Natural Engenharia'; $('#hBtn').classList.add('hide'); m.innerHTML=telaInicio(); ligarInicio(); return; }
   $('#hTit').textContent=ob.nome; $('#hSub').textContent=(ob.cliente||'')+(ob.linhas?.length?' · '+ob.linhas.map(l=>P.linhas[l]?.nome||l).join(', '):''); $('#hBtn').classList.remove('hide'); $('#hBtn').textContent='Obras';
   const pr=problemasEnvio(ob);
-  const tabs=[['roteiro','Roteiro'],['mapas','Mapas'],['fotos','Fotos'],['diario','Diário'],['proc','Procedimentos'],['fichas','Fichas'],['ocorr','Ocorrência'],['envios', pr.erro.length?`Envios ⚠${pr.erro.length}`:'Envios']];
+  const tabs=[['roteiro','Roteiro'],['mapas','Mapas'],['fotos','Fotos'],...(window.L3D?[['l3d','3D']]:[]),['diario','Diário'],['proc','Procedimentos'],['fichas','Fichas'],['ocorr','Ocorrência'],['envios', pr.erro.length?`Envios ⚠${pr.erro.length}`:'Envios']];
   let html=`<div class="tabs">${tabs.map(t=>`<button data-tab="${t[0]}" class="${S.tab===t[0]?'on':''}" ${t[0]==='envios'&&pr.erro.length?'style="color:var(--err);font-weight:800"':''}>${t[1]}</button>`).join('')}</div>`;
   if(S.tab!=='envios' && (pr.erro.length||pr.parado.length)) html+=`<button class="banner" id="vaiEnvios" style="display:block;width:100%;text-align:left;border:0;font-weight:700">⚠ ${pr.erro.length?`${pr.erro.length} arquivo(s) NÃO chegaram ao Drive da empresa.`:''} ${pr.parado.length?`${pr.parado.length} parado(s) no celular há mais de 1 dia.`:''} Toque para ver.</button>`;
-  html+= {roteiro:telaRoteiro, mapas:ob=>window.MAPAS?MAPAS.tela(ob):'<div class="card">Mapas indisponíveis: atualize o app com internet.</div>', fotos:telaFotos, diario:telaDiario, proc:telaProc, fichas:telaFichas, ocorr:telaOcorr, envios:telaEnvios}[S.tab](ob);
+  html+= {roteiro:telaRoteiro, mapas:ob=>window.MAPAS?MAPAS.tela(ob):'<div class="card">Mapas indisponíveis: atualize o app com internet.</div>', l3d:ob=>window.L3D?L3D.tela(ob):'<div class="card">Atualize o app com internet.</div>', fotos:telaFotos, diario:telaDiario, proc:telaProc, fichas:telaFichas, ocorr:telaOcorr, envios:telaEnvios}[S.tab](ob);
   m.innerHTML=html; m.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{S.tab=b.dataset.tab; render(); window.scrollTo(0,0);});
-  ({roteiro:ligarRoteiro, mapas:ob=>{ if(window.MAPAS) MAPAS.ligar(ob); }, fotos:ligarFotos, diario:ligarDiario, proc:()=>{}, fichas:ligarFichas, ocorr:ligarOcorr, envios:ligarEnvios})[S.tab](ob);
+  ({roteiro:ligarRoteiro, mapas:ob=>{ if(window.MAPAS) MAPAS.ligar(ob); }, l3d:ob=>{ if(window.L3D) L3D.ligar(ob); }, fotos:ligarFotos, diario:ligarDiario, proc:()=>{}, fichas:ligarFichas, ocorr:ligarOcorr, envios:ligarEnvios})[S.tab](ob);
   const ve=$('#vaiEnvios'); if(ve) ve.onclick=()=>{ S.tab='envios'; render(); window.scrollTo(0,0); };
 }
 /* ---------- quem está usando o aparelho: escolhe uma vez na lista da equipe e fica fixo ---------- */
