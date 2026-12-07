@@ -263,14 +263,14 @@ button.mini{padding:8px 12px;font-size:14px;margin-top:6px}
 <script src="geofisica.js?v=1.26.7"></script>
 <script src="fichas.js?v=1.26.7"></script>
 <script src="mapas.js?v=1.26.7"></script>
-<script src="levantamento3d.js?v=1.29.0"></script>
+<script src="levantamento3d.js?v=1.30.0"></script>
 <script>
 /* ============================================================
    CAMPO · Natural Engenharia — app de campo (PWA)
    Fonte da verdade: painel (via campo.json exportado). O app só lê.
    Envio: Apps Script (Robô de Campo) grava em 03_CAMPO da obra.
    ============================================================ */
-const APP_VERSAO = '1.29.0';
+const APP_VERSAO = '1.30.0';
 const CFG_PADRAO = {
   script: 'https://script.google.com/macros/s/AKfycbx2mpnzRDmODfpWl3qX_fLr80RYK09kOIikrvhDUxU0vBzJC3RvL6ol93gADXptqkVF/exec', // Robô de Campo (Apps Script). Pode ser ajustada em Ajustes.
   token: 'natural-campo-2026',
@@ -415,11 +415,11 @@ function pintarFila(){
   const outras = S.obraId ? S.fila.filter(x=>x.obraId && x.obraId!==S.obraId && naFila(x)).length : 0;
   const hojeEnv=daObra.filter(x=>x.status==='enviado' && (x.enviadoEm||'').slice(0,10)===hoje()).length;
   const t=$('#filaTxt'), b=$('#filaBtn');
-  if(S.enviando){ const P=S.prog, at=progEstimado(), feito=P?(P.feito+at):0, pc=P&&P.total? Math.min(99,Math.floor(100*feito/P.total)) : 0; if(P&&P.tamIt) P.itemPct=Math.min(99,Math.floor(100*at/P.tamIt));
+  if(S.enviando){ const P=S.prog, at=progEstimado(), feito=P?(P.feito+at):0, pc=P&&P.total? Math.min(99,Math.floor(100*feito/P.total)) : 0; 
     /* v1.28.1 (27/11/2026, celular do Edwar): com fila grande a % total ficava em 0% e parecia travado — agora mostra MB e o tempo que falta */
     const mb=x=>x>=1e7?Math.round(x/1e6):(x/1e6).toFixed(1).replace('.',','); const resta=P&&P.total? Math.max(0,P.total-feito)/Math.max(2e4,S.vel||0) : 0;
     const tempo=resta>90? ` · faltam ~${resta>5400?Math.round(resta/3600)+' h':Math.ceil(resta/60)+' min'}` : '';
-    t.innerHTML=`<b>Enviando… ${P&&P.total?`${mb(feito)} de ${mb(P.total)} MB (${pc}%)`:''}</b>${P&&P.n?` · arquivo ${Math.min(P.i+1,P.n)} de ${P.n}${P.itemPct!=null?` (este: ${P.itemPct}%)`:''}`:''}${tempo}`+
+    t.innerHTML=`<b>Enviando… ${P&&P.total?`${mb(feito)} de ${mb(P.total)} MB (${pc}%)`:''}</b>${P&&P.n?` · ${P.i} de ${P.n} arquivos prontos · ${nConexoes()} subindo juntos`:''}${tempo}`+
       `<div style="height:8px;background:#E8ECF1;border-radius:4px;margin-top:6px;overflow:hidden"><div style="height:8px;width:${Math.max(pc,1)}%;background:var(--green-2,#1E8E3E);transition:width .4s"></div></div>`+
       `<div class="muted" style="font-size:12px;margin-top:3px">Deixe o app aberto e a tela acesa até terminar.</div>`;
     b.disabled=false; b.textContent='Enviando…'; pintarChips(); return; }
@@ -737,90 +737,127 @@ function corpoEnvio(it, extra){ return Object.assign({ token:S.cfg.token, acao:'
 /* v1.27.2: a porcentagem anda de 1 em 1. O navegador não informa quanto de um pedido já subiu, então durante cada pedido
    o app ESTIMA pelo ritmo medido nos pedidos anteriores (nunca passa de 95% do pedido) e corrige para o valor real
    quando o robô confirma. Assim não fica parado e depois pula. */
-S.vel = S.vel || 250e3;   /* bytes/s; começa com um palpite e aprende com cada pedido */
+S.vel = S.vel || 250e3;   /* bytes/s POR CONEXÃO; começa com um palpite e aprende com cada pedido */
+/* v1.30.0 (07/12/2026, 368 fotos do 3D do aeroporto): ENVIO EM PARALELO E QUE SÓ PARA QUANDO ACABA.
+   - sobem 3 arquivos ao mesmo tempo (2 quando o celular diz que está no 4G): o robô aguenta, a trava dele é só de segundos;
+   - no Wi-Fi/sinal bom as partes passam de 1,5 MB para 4,5 MB: foto de até 4,5 MB vai num pedido só (antes: 3 partes + juntar);
+   - "robô ocupado" e resposta cortada repetem o MESMO arquivo em poucos segundos, sem parar a fila inteira;
+   - terminou a rodada e ainda tem coisa na fila (inclusive foto tirada durante o envio)? começa outra rodada sozinho.
+     Só para quando a fila zera, quando cai a internet ou quando a rede falha seguidas vezes (aí mostra quando volta a tentar). */
+const PARTE_GRANDE = 3*1536*1024;   /* 4,5 MB — múltiplo de 3 (as partes em base64 se juntam direto no robô) */
+function nConexoes(){ return soDadosMoveis()? 2 : 3; }
+function parteDoItem(it){ if(!it.parteBytes && it.partesOk) it.parteBytes=PARTE_BYTES; /* envio começado na versão antiga continua com partes de 1,5 MB */ if(!it.parteBytes){ it.parteBytes = (!soDadosMoveis() && S.vel>=300e3) ? PARTE_GRANDE : PARTE_BYTES; } return it.parteBytes; }
+S.voo = S.voo || {};   /* pedidos no ar: chave -> {ini, bytes} (para a porcentagem andar durante cada pedido) */
 async function postRobo(corpo, ms, bytes){
-  const ac=new AbortController(), lim=setTimeout(()=>ac.abort(), ms), t0=Date.now(); S.envAc=ac;
-  if(S.prog){ S.prog.reqIni=t0; S.prog.reqBytes=bytes||0; S.prog.reqBase=S.prog.atual; }
+  const ac=new AbortController(), lim=setTimeout(()=>ac.abort(), ms), t0=Date.now(), k=corpo.id+':'+(corpo.n??'u');
+  (S.envAcs=S.envAcs||new Set()).add(ac); S.voo[k]={ini:t0, bytes:bytes||0};
   try{ const r=await fetch(S.cfg.script,{method:'POST',body:JSON.stringify(corpo),signal:ac.signal});
     const j=await r.json().catch(()=>({ok:false,erro:'resposta inválida',cortada:true}));
     if(j.ok && bytes>2e5){ const v=bytes/Math.max(0.3,(Date.now()-t0)/1000); S.vel=0.6*S.vel+0.4*v; }
     return { r, j }; }
-  finally{ clearTimeout(lim); if(S.prog) S.prog.reqIni=0; } }
-function progEstimado(){ const P=S.prog; if(!P) return 0; let a=P.atual;
-  if(P.reqIni && P.reqBytes){ const est=P.reqBase + Math.min(0.95*P.reqBytes, (Date.now()-P.reqIni)/1000*S.vel); if(est>a) a=est; }
+  finally{ clearTimeout(lim); delete S.voo[k]; S.envAcs.delete(ac); } }
+function progEstimado(){ const P=S.prog; if(!P) return 0; let a=P.atual||0;
+  for(const k in S.voo){ const q=S.voo[k]; a+=Math.min(0.95*q.bytes,(Date.now()-q.ini)/1000*S.vel); }
   return a; }
-setInterval(()=>{ if(S.enviando && S.prog && S.prog.reqIni) pintarFila(); }, 400);
+setInterval(()=>{ if(S.enviando && S.prog && Object.keys(S.voo).length) pintarFila(); }, 400);
 async function enviarItem(it){
-  const tam=it.blob.size;
-  if(tam<=PARTE_BYTES || S.semPartes) return postRobo(corpoEnvio(it,{b64:await b64(it.blob)}), 60000 + 15000*(tam/1e6), tam);
-  const total=Math.ceil(tam/PARTE_BYTES); let n=Math.min(it.partesOk||0, total-1), voltas=0, res=null;
-  if(S.prog){ S.prog.atual=n*PARTE_BYTES; pintarFila(); }
+  const tam=it.blob.size, PB=parteDoItem(it);
+  if(tam<=PB || S.semPartes) return postRobo(corpoEnvio(it,{b64:await b64(it.blob)}), 60000 + 15000*(tam/1e6), tam);
+  const total=Math.ceil(tam/PB); let n=Math.min(it.partesOk||0, total-1), voltas=0, res=null;
+  if(S.prog){ S.prog.atual+=n*PB; }
   while(n<total && voltas++<total*3){
-    const ini=n*PARTE_BYTES, fim=Math.min(tam,(n+1)*PARTE_BYTES); const b=await b64(it.blob.slice(ini, fim));
-    if(S.prog) S.prog.atual=ini;
+    const ini=n*PB, fim=Math.min(tam,(n+1)*PB); const b=await b64(it.blob.slice(ini, fim));
     res=await postRobo(corpoEnvio(it,{acao:'parte', n, total, b64:b}), 90000, fim-ini);
     const j=res.j;
     if(!j.ok && n===0 && /faltou arquivo/i.test(j.erro||'')){ S.semPartes=true; return postRobo(corpoEnvio(it,{b64:await b64(it.blob)}), 60000 + 15000*(tam/1e6), tam); }   /* robô ainda sem partes */
     if(!j.ok && Array.isArray(j.faltam) && j.faltam.length){ n=j.faltam[0]; it.partesOk=n; await DB.put(it); continue; }   /* uma parte se perdeu: reenvia a partir dela */
     if(!j.ok) return res;
     if(n<total-1){ it.partesOk=n+1; it.partesTotal=total; await DB.put(it); }
-    if(S.prog){ S.prog.atual=Math.min(tam,(n+1)*PARTE_BYTES); } S.envMov=Date.now(); pintarFila();
+    if(S.prog){ S.prog.atual+=fim-ini; } S.envMov=Date.now(); pintarFila();
     n++;
   }
   return res; }
-/* v1.28.1 (27/11/2026): ENVIO QUE NUNCA FICA PRESO. Se nada anda por 2 min (pedido que não volta, leitura do arquivo
-   que não termina), o app corta aquele pedido e recomeça sozinho — o arquivo continua da parte onde parou.
-   O botão "Enviar agora" fica sempre tocável: enviando e andando, ele mostra o que falta; parado há 40 s, ele destrava na hora. */
 /* v1.28.1 (decisão do Ygor 27/11/2026): a foto ORIGINAL sem carimbo (a do marketing, pesada) só sobe no Wi-Fi.
-   Dado de obra (foto carimbada, ficha, áudio, registro) continua subindo na hora, até no 4G.
+   Dado de obra (foto carimbada, ficha, áudio, registro, foto do 3D) continua subindo na hora, até no 4G.
    Só segura quando o celular diz com certeza que está no 4G (Android); iPhone não informa, então segue normal. */
 function soDadosMoveis(){ try{ const c=navigator.connection; return !!(c && c.type==='cellular'); }catch(_){ return false; } }
 function esperaWifi(x){ return !!(x && x.meta && x.meta.original) && soDadosMoveis(); }
 try{ navigator.connection && navigator.connection.addEventListener('change',()=>{ pintarFila(); if(navigator.onLine && !soDadosMoveis()) enviarFila(); }); }catch(_){}
-function destravarEnvio(){ S.envGen=(S.envGen||0)+1; try{ S.envAc&&S.envAc.abort(); }catch(_){} S.enviando=false; S.prog=null; redeOk();
+function destravarEnvio(){ S.envGen=(S.envGen||0)+1; try{ (S.envAcs||[]).forEach(a=>a.abort()); }catch(_){} S.voo={}; S.enviando=false; S.prog=null; redeOk();
   recarregarFila().then(()=>setTimeout(()=>enviarFila(true),500)); }
 setInterval(()=>{ if(S.enviando && S.envMov && Date.now()-S.envMov>120000 && document.visibilityState==='visible') destravarEnvio(); }, 15000);
 function toqueEnviar(){
   if(!S.enviando) return enviarTudoAgora();
   if(Date.now()-(S.envMov||0)>40000){ toast('Envio estava parado — recomeçando agora, do ponto onde parou.',4000); destravarEnvio(); return; }
   const P=S.prog, falta=P&&P.total? Math.max(0,P.total-P.feito-progEstimado()) : 0;
-  toast(`Já está enviando${P&&P.n?` (arquivo ${Math.min(P.i+1,P.n)} de ${P.n})`:''}${falta>1e6?`, faltam ${Math.round(falta/1e6)} MB`:''}. Deixe o app aberto e a tela acesa.`,5000); }
+  toast(`Já está enviando${P&&P.n?` (${P.i} de ${P.n} prontos)`:''}${falta>1e6?`, faltam ${Math.round(falta/1e6)} MB`:''}. Deixe o app aberto e a tela acesa.`,5000); }
+const dormir=ms=>new Promise(r=>setTimeout(r,ms));
+/* manda UM item até dar certo ou até ficar claro que agora não dá. Devolve 'ok' | 'erro' | 'rede' | 'oculto' | 'parado' */
+async function mandarUm(it, gen){
+  if(!it.blob || !it.blob.size){ it.status='perdido'; it.erro='o arquivo sumiu da memória do celular antes de subir (nada a enviar)'; it.erroEm=new Date().toISOString(); await DB.put(it); return 'erro'; }
+  let tent=0;
+  while(true){
+    if(gen!==S.envGen) return 'parado';
+    tent++; S.envMov=Date.now();
+    try{
+      const { r, j } = await enviarItem(it);
+      if(j.ok){ it.status='enviado'; it.enviadoEm=new Date().toISOString(); it.url=j.url||null; it.pasta=j.pasta||null; it.marco=j.marco||null; it.transito=!!j.transito; it.erro=null; it.erroEm=null; it.partesOk=null; it.cortes=0;
+        try{ const at=await DB.get(it.id); if(at&&at.noCel) it.noCel=true; }catch(_){}
+        /* v1.17.0: foto da câmera que ainda não foi salva no celular guarda o arquivo até ser salva (iPhone pede um toque) */
+        if(!(S.salvarCel && it.tipo==='foto' && it.meta?.origem==='camera' && !it.meta?.original && !it.noCel)) it.blob=null;
+        await DB.put(it); return 'ok'; }
+      if(j.ocupado){ if(tent<30){ await dormir(3000+Math.random()*3000); continue; } it.status='pendente'; it.erro=null; await DB.put(it); return 'rede'; }   /* robô ocupado: mesma foto de novo em 3–6 s */
+      if(j.cortada){ it.cortes=(it.cortes||0)+1; if(document.visibilityState==='hidden'){ S.falhaOculta=true; it.status='pendente'; it.erro=null; await DB.put(it); return 'oculto'; }
+        if(it.cortes>=8){ it.status='erro'; it.erro=j.erro; it.erroEm=new Date().toISOString(); await DB.put(it); return 'erro'; }
+        await DB.put(it); if(tent<4){ await dormir(4000); continue; } it.status='pendente'; it.erro=null; await DB.put(it); return 'rede'; }
+      it.status='erro'; it.erro=j.erro||('HTTP '+r.status); it.erroEm=new Date().toISOString(); await DB.put(it); return 'erro';
+    }catch(e){
+      if(document.visibilityState==='hidden'){ it.status='pendente'; it.erro=null; await DB.put(it); S.falhaOculta=true; return 'oculto'; }   /* tela apagou: continua da parte onde parou ao voltar */
+      if(e instanceof TypeError || e.name==='AbortError' || !navigator.onLine){
+        if(navigator.onLine && tent<4){ await dormir(4000*tent); continue; }   /* sinal oscilou: tenta de novo daqui a pouco, da parte onde parou */
+        it.status='pendente'; it.erro=null; await DB.put(it); return 'rede'; }
+      it.status='erro'; it.erro=String(e.message||e); it.erroEm=new Date().toISOString(); await DB.put(it); return 'erro';
+    }
+  }
+}
 async function enviarFila(forcar){
   if(S.enviando || !navigator.onLine) return; if(!S.cfg.script){ pintarFila(); return; }
   if(!forcar && S.semRedeAte && Date.now()<S.semRedeAte){ pintarFila(); return; }
-  const gen=S.envGen=(S.envGen||0)+1; S.enviando=true; S.envMov=Date.now(); pintarFila();
+  const gen=S.envGen=(S.envGen||0)+1; S.enviando=true; S.envMov=Date.now(); S.voo={}; pintarFila();
   let telaAcesa=null; try{ if(navigator.wakeLock && document.visibilityState==='visible') telaAcesa=await navigator.wakeLock.request('screen').catch(()=>null); }catch(_){}   /* tela não apaga enquanto sobe */
+  const peso=x=>((x.meta&&x.meta.original)?1e12:0)+((x.blob&&x.blob.size)||0);   /* carimbada e pequena primeiro, original por último */
+  const elegivel=x=>(x.status==='pendente'||x.status==='erro') && !esperaWifi(x);
+  const tentados=new Set();   /* nesta sessão de envio: item que falhou de vez não é tentado de novo na mesma hora */
+  let parar=null;
   try{
-    const peso=x=>((x.meta&&x.meta.original)?1e12:0)+((x.blob&&x.blob.size)||0);   /* carimbada primeiro, original por último */
-    const fila=S.fila.filter(x=>(x.status==='pendente'||x.status==='erro') && !esperaWifi(x)).sort((a,b)=>peso(a)-peso(b));
-    /* v1.27.1: porcentagem do envio na barra (pedido do Ygor 04/11/2026: saber se a coisa está acontecendo) */
-    S.prog={ total:fila.reduce((t,x)=>t+((x.blob&&x.blob.size)||0),0), feito:0, atual:0, n:fila.length, i:0, itemPct:null }; pintarFila();
-    for(const it of fila){
-      if(gen!==S.envGen) return;   /* v1.28.1: este envio foi destravado e outro assumiu */
-      S.envMov=Date.now(); S.prog.itemId=it.id;
-      const tamIt=(it.blob&&it.blob.size)||0; S.prog.atual=0; S.prog.tamIt=tamIt; S.prog.itemPct=tamIt>4e5?0:null; pintarFila();
-      if(!it.blob || !it.blob.size){ it.status='perdido'; it.erro='o arquivo sumiu da memória do celular antes de subir (nada a enviar)'; it.erroEm=new Date().toISOString(); await DB.put(it); S.prog.i++; continue; }
-      const grande = it.blob.size > 5e6;
-      try{
-        const { r, j } = await enviarItem(it);
-        if(j.ok){ redeOk(); it.status='enviado'; it.enviadoEm=new Date().toISOString(); it.url=j.url||null; it.pasta=j.pasta||null; it.marco=j.marco||null; it.transito=!!j.transito; it.erro=null; it.erroEm=null; it.partesOk=null; it.cortes=0;
-          try{ const at=await DB.get(it.id); if(at&&at.noCel) it.noCel=true; }catch(_){}
-          /* v1.17.0: foto da câmera que ainda não foi salva no celular guarda o arquivo até ser salva (iPhone pede um toque) */
-          if(!(S.salvarCel && it.tipo==='foto' && it.meta?.origem==='camera' && !it.meta?.original && !it.noCel)) it.blob=null; }
-        else if(j.ocupado){ it.status='pendente'; it.erro=null; await DB.put(it); clearTimeout(S.tOcup); S.tOcup=setTimeout(()=>enviarFila(),20000); break; }   /* robô ocupado: tenta de novo em 20 s, não é erro */
-        else if(j.cortada){ it.cortes=(it.cortes||0)+1; S.falhaOculta=document.visibilityState==='hidden';
-          if(it.cortes>=6){ it.status='erro'; it.erro=j.erro; it.erroEm=new Date().toISOString(); }
-          else { it.status='pendente'; it.erro=null; await DB.put(it); falhaDeRede(); break; } }   /* resposta cortada (sinal caiu / tela apagou): volta para a fila, continua da parte onde parou */
-        else { it.status='erro'; it.erro=j.erro||('HTTP '+r.status); it.erroEm=new Date().toISOString(); }
-      }catch(e){ if(document.visibilityState==='hidden'){ it.status='pendente'; it.erro=null; await DB.put(it); S.falhaOculta=true; break; }   /* tela apagou no meio do envio: manda de novo ao voltar, da parte onde parou */
-        if(e instanceof TypeError || e.name==='AbortError' || !navigator.onLine){ it.status='pendente'; it.erro=null; await DB.put(it); if(!grande) falhaDeRede();
-          if(grande && navigator.onLine){ S.prog.total-=tamIt; S.prog.atual=0; S.prog.i++; pintarFila(); continue; }   /* arquivo grande caiu no sinal fraco: os pequenos de trás ainda tentam */
-          break; } it.status='erro'; it.erro=String(e.message||e); it.erroEm=new Date().toISOString(); }
+    rodadas: while(true){
+      await recarregarFila(); if(gen!==S.envGen) return;
+      const fila=S.fila.filter(x=>elegivel(x) && !tentados.has(x.id)).sort((a,b)=>peso(a)-peso(b));
+      if(!fila.length) break;
+      const tot=fila.reduce((t,x)=>t+((x.blob&&x.blob.size)||0),0);
+      if(!S.prog) S.prog={ total:0, feito:0, atual:0, n:0, i:0 };
+      S.prog.total+=tot; S.prog.n+=fila.length; pintarFila();
+      let idx=0, falhasRede=0;
+      const trabalhador=async()=>{
+        while(idx<fila.length && !parar){
+          const it=fila[idx++]; const tamIt=(it.blob&&it.blob.size)||0; const antes=S.prog.atual;
+          const res=await mandarUm(it, gen);
+          if(gen!==S.envGen){ parar='parado'; return; }
+          S.prog.atual=Math.max(0, S.prog.atual-(S.prog.atual-antes)); /* devolve o parcial deste item */
+          if(res==='ok'){ falhasRede=0; redeOk(); S.prog.feito+=tamIt; S.prog.i++; }
+          else { tentados.add(it.id); S.prog.total-=tamIt; S.prog.n--; }
+          if(res==='rede'){ falhasRede++; if(falhasRede>=3 || !navigator.onLine) parar='rede'; }
+          if(res==='oculto') parar='oculto';
+          S.envMov=Date.now(); pintarFila();
+        }
+      };
+      await Promise.all(Array.from({length:Math.min(nConexoes(),fila.length)},trabalhador));
       if(gen!==S.envGen) return;
-      await DB.put(it); S.prog.feito+=tamIt; S.prog.atual=0; S.prog.i++; S.envMov=Date.now(); pintarFila();
-      if(it.status==='erro' && !navigator.onLine) break;
+      if(parar) break rodadas;
     }
-  } finally { try{ telaAcesa&&telaAcesa.release(); }catch(_){} if(gen!==S.envGen) return; S.enviando=false; S.prog=null; await recarregarFila(); setTimeout(relatarEstado, 1500); try{ if(window.FICHAS && FICHAS.aliviarMemoria) FICHAS.aliviarMemoria(); }catch(e){} if(!(window.FICHAS && FICHAS.aberta())) render(); }
+    if(parar==='rede') falhaDeRede();
+    else if(tentados.size && navigator.onLine){ clearTimeout(S.tRepete); S.tRepete=setTimeout(()=>enviarFila(),60000); }   /* o que falhou tenta de novo sozinho em 1 min */
+  } finally { try{ telaAcesa&&telaAcesa.release(); }catch(_){} if(gen!==S.envGen) return; S.enviando=false; S.prog=null; S.voo={}; await recarregarFila(); setTimeout(relatarEstado, 1500); try{ if(window.FICHAS && FICHAS.aliviarMemoria) FICHAS.aliviarMemoria(); }catch(e){} if(!(window.FICHAS && FICHAS.aberta())) render(); }
 }
 async function baixarPacote(silencioso){
   if(!S.cfg.script){ if(!silencioso) toast('Configure a URL do robô em Ajustes'); return false; }
