@@ -263,14 +263,14 @@ button.mini{padding:8px 12px;font-size:14px;margin-top:6px}
 <script src="geofisica.js?v=1.26.7"></script>
 <script src="fichas.js?v=1.26.7"></script>
 <script src="mapas.js?v=1.26.7"></script>
-<script src="levantamento3d.js?v=1.30.1"></script>
+<script src="levantamento3d.js?v=1.30.2"></script>
 <script>
 /* ============================================================
    CAMPO · Natural Engenharia — app de campo (PWA)
    Fonte da verdade: painel (via campo.json exportado). O app só lê.
    Envio: Apps Script (Robô de Campo) grava em 03_CAMPO da obra.
    ============================================================ */
-const APP_VERSAO = '1.30.1';
+const APP_VERSAO = '1.30.2';
 const CFG_PADRAO = {
   script: 'https://script.google.com/macros/s/AKfycbx2mpnzRDmODfpWl3qX_fLr80RYK09kOIikrvhDUxU0vBzJC3RvL6ol93gADXptqkVF/exec', // Robô de Campo (Apps Script). Pode ser ajustada em Ajustes.
   token: 'natural-campo-2026',
@@ -660,7 +660,13 @@ function fotosSemCopia(obraId){ return (S.fila||[]).filter(x=>x.tipo==='foto' &&
    (~1 GB) não abre ou fecha sozinha — e o app tratava isso como "cancelado" e ficava calado.
    Agora vai em LOTES pequenos (até 30 fotos e 120 MB por toque); se o iPhone recusar, o lote seguinte encolhe
    sozinho; o botão mostra quantas faltam e cada toque salva o próximo lote. */
-const CEL_MAX_N=30, CEL_MAX_B=120e6;
+/* v1.30.2: no iPhone do Ygor apareceu "um problema ocorreu repetidamente" (o Safari fecha a página por falta de memória).
+   Lote menor (10 fotos / 40 MB), o envio ao Drive PAUSA enquanto a folha de salvar está aberta, e se a página cair
+   no meio de um salvamento o app percebe na volta e diminui o lote sozinho. */
+const CEL_MAX_N=10, CEL_MAX_B=40e6;
+S.loteCelN = LS.get('loteCel', 0) || 0;
+(function(){ const n=LS.get('celEmCurso',null); if(n){ LS.set('celEmCurso',null); S.loteCelN=Math.max(2,Math.floor(n/2)); LS.set('loteCel',S.loteCelN);
+  setTimeout(()=>toast(`O iPhone fechou o app no meio do "Salvar no celular" (falta de memória). Agora vão ${S.loteCelN} fotos por toque — toque de novo em Salvar no celular.`,8000),1500); } })();
 function loteCel(fs){ const maxN=Math.max(1,Math.min(CEL_MAX_N,S.loteCelN||CEL_MAX_N)); const l=[]; let b=0;
   for(const x of fs){ const t=(x.blob&&x.blob.size)||0; if(l.length && (l.length>=maxN || b+t>CEL_MAX_B*(maxN/CEL_MAX_N))) break; l.push(x); b+=t; } return l; }
 function rotuloSalvarCel(n){ if(!EH_IOS || n<=CEL_MAX_N) return 'Salvar no celular'; const k=Math.min(n,Math.max(1,Math.min(CEL_MAX_N,S.loteCelN||CEL_MAX_N))); return `Salvar no celular — próximas ${k} (faltam ${n})`; }
@@ -668,15 +674,18 @@ async function salvarNoCelular(obraId){ const fs=fotosSemCopia(obraId); if(!fs.l
   if(EH_IOS){
     const lote=loteCel(fs); const files=lote.map(x=>new File([x.blob],x.nome,{type:x.mime||'image/jpeg'}));
     if(!(navigator.share && (!navigator.canShare || navigator.canShare({files})))) return toast('Este iPhone não deixa o app salvar fotos. Atualize o iOS (16 ou mais novo).',5000);
-    const t0=Date.now();
-    try{ await navigator.share({files});
+    const t0=Date.now(); const estavaEnviando=S.enviando;
+    if(estavaEnviando){ S.envGen=(S.envGen||0)+1; try{ (S.envAcs||[]).forEach(a=>a.abort()); }catch(_){} S.voo={}; S.enviando=false; S.prog=null; }   /* pausa o envio: memória livre para a folha do iPhone (continua da parte onde parou) */
+    LS.set('celEmCurso', lote.length);
+    const retomar=()=>{ LS.set('celEmCurso',null); LS.set('loteCel',S.loteCelN||0); if(estavaEnviando||navigator.onLine) setTimeout(()=>enviarFila(true),800); };
+    try{ await navigator.share({files}); retomar();
       for(const x of lote){ x.noCel=true; if(x.status==='enviado') x.blob=null; await DB.put(x); }
       if((S.loteCelN||CEL_MAX_N)<CEL_MAX_N) S.loteCelN=Math.min(CEL_MAX_N,(S.loteCelN||1)*2);   /* deu certo: volta a crescer */
       await recarregarFila(); render();
       const r=fs.length-lote.length; toast(r?`${lote.length} salvas ✓ Faltam ${r}: toque de novo em "Salvar no celular".`:'Todas as fotos salvas no celular ✓',5000); }
     catch(e){ const rapido=Date.now()-t0<2500;
-      if(e.name==='AbortError' && !rapido) return;   /* a pessoa fechou a folha sem salvar: nada a fazer */
-      S.loteCelN=Math.max(1,Math.floor(lote.length/2)); render();   /* o iPhone recusou o lote: o próximo vai menor */
+      if(e.name==='AbortError' && !rapido){ retomar(); return; }   /* a pessoa fechou a folha sem salvar: nada a fazer */
+      S.loteCelN=Math.max(1,Math.floor(lote.length/2)); retomar(); render();   /* o iPhone recusou o lote: o próximo vai menor */
       toast(`O iPhone recusou ${lote.length} foto(s) de uma vez. Toque de novo em "Salvar no celular": agora vão ${S.loteCelN} por vez.`,6000); }
     return; }
   let n=0; for(const x of fs){ if(baixarNoCel(x.blob,x.nome)){ x.noCel=true; if(x.status==='enviado') x.blob=null; await DB.put(x); n++; } await new Promise(r=>setTimeout(r,400)); }
@@ -759,8 +768,8 @@ S.vel = S.vel || 250e3;   /* bytes/s POR CONEXÃO; começa com um palpite e apre
    - terminou a rodada e ainda tem coisa na fila (inclusive foto tirada durante o envio)? começa outra rodada sozinho.
      Só para quando a fila zera, quando cai a internet ou quando a rede falha seguidas vezes (aí mostra quando volta a tentar). */
 const PARTE_GRANDE = 3*1536*1024;   /* 4,5 MB — múltiplo de 3 (as partes em base64 se juntam direto no robô) */
-function nConexoes(){ return soDadosMoveis()? 2 : 3; }
-function parteDoItem(it){ if(!it.parteBytes && it.partesOk) it.parteBytes=PARTE_BYTES; /* envio começado na versão antiga continua com partes de 1,5 MB */ if(!it.parteBytes){ it.parteBytes = (!soDadosMoveis() && S.vel>=300e3) ? PARTE_GRANDE : PARTE_BYTES; } return it.parteBytes; }
+function nConexoes(){ return (soDadosMoveis() || EH_IOS)? 2 : 3; }   /* iPhone: 2 juntos (memória do Safari é curta) */
+function parteDoItem(it){ if(!it.parteBytes && it.partesOk) it.parteBytes=PARTE_BYTES; /* envio começado na versão antiga continua com partes de 1,5 MB */ if(!it.parteBytes){ it.parteBytes = (!soDadosMoveis() && S.vel>=300e3) ? (EH_IOS ? 2*PARTE_BYTES : PARTE_GRANDE) : PARTE_BYTES; } return it.parteBytes; }
 S.voo = S.voo || {};   /* pedidos no ar: chave -> {ini, bytes} (para a porcentagem andar durante cada pedido) */
 async function postRobo(corpo, ms, bytes){
   const ac=new AbortController(), lim=setTimeout(()=>ac.abort(), ms), t0=Date.now(), k=corpo.id+':'+(corpo.n??'u');
