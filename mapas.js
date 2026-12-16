@@ -18,8 +18,15 @@ const LSapp = () => (typeof LS !== 'undefined' ? LS : null);
 const LIB = {
   pdf: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
   pdfw: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
-  tif: 'https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js'
+  tif: 'https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js',
+  /* v1.30.3: celular com navegador antigo (Chrome/WebView até ~90) não roda o pdf.js 3.11 — o worker quebra e aparece
+     "Setting up fake worker failed: Cannot read property 'WorkerMessageHandler' of undefined". Para esses aparelhos o app
+     usa o pdf.js 2.16 "legacy" guardado dentro do próprio app (mesmo endereço, abre sem internet). */
+  pdfVelho: 'lib/pdf216-legacy.min.js',
+  pdfwVelho: 'lib/pdf216-legacy.worker.min.js',
+  pako: 'lib/pako_inflate.min.js'
 };
+const NAVEGADOR_NOVO = (() => { try { new Function('class A{#x=1;#m(){return this.#x}static s(){}};let o={};o.a??=1;return [1].at(-1)'); return typeof Array.prototype.at === 'function'; } catch (e) { return false; } })();
 const LIMITE_AUTO = 40 * 1024 * 1024;   // mapa até 40 MB baixa sozinho ao abrir a obra; maior pede um toque
 const PARTE = 5 * 1024 * 1024;           // o robô entrega o arquivo em partes de 5 MB (sinal fraco não perde tudo)
 const EXT_OK = /\.(pdf|tif|tiff|kml|kmz|gpx|zip)$/i;
@@ -54,7 +61,15 @@ function carregarScript(src) {
     const s = document.createElement('script'); s.src = src; s.dataset.src = src; s.onload = ok;
     s.onerror = () => { s.remove(); er(new Error('sem a biblioteca de leitura de mapas — abra o app uma vez com internet')); }; document.head.appendChild(s); });
 }
-async function pdfjs() {
+async function pdfjs(forcarVelho) {
+  const velho = forcarVelho || pdfjs.velho || !NAVEGADOR_NOVO;
+  if (velho && !pdfjs.velho) { // troca para o leitor compatível (descarta o moderno, se já tinha carregado)
+    pdfjs.velho = true; if (pdfjs.worker && /^blob:/.test(pdfjs.worker)) try { URL.revokeObjectURL(pdfjs.worker); } catch (e) {}
+    pdfjs.worker = null; window.pdfjsLib = undefined; try { delete window.pdfjsWorker; } catch (e) { window.pdfjsWorker = undefined; } }
+  if (pdfjs.velho) {
+    if (!window.pdfjsLib) await carregarScript(LIB.pdfVelho);
+    if (!pdfjs.worker) { pdfjs.worker = new URL(LIB.pdfwVelho, location.href).href; window.pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjs.worker; }
+    return window.pdfjsLib; }
   if (!window.pdfjsLib) await carregarScript(LIB.pdf);
   if (!pdfjs.worker) { // worker de outro domínio não abre direto: vira Blob local (vem do cache do celular sem internet)
     const t = await fetch(LIB.pdfw).then(r => { if (!r.ok) throw new Error('worker'); return r.text(); });
@@ -62,8 +77,31 @@ async function pdfjs() {
     window.pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjs.worker; }
   return window.pdfjsLib;
 }
+/* abre o PDF; se o worker não subir (navegador antigo, memória, cache estranho), tenta de novo:
+   1º com o leitor compatível; 2º rodando o leitor na própria página (mais lento, mas abre) */
+async function abrirPDF(u8) {
+  const tentar = async lib => lib.getDocument({ data: u8.slice(), isEvalSupported: false }).promise;
+  const ehWorker = e => /worker|WorkerMessageHandler/i.test((e && (e.message || e)) + '');
+  if (!pdfjs.velho) { // leitor moderno; qualquer falha dele (worker, biblioteca não baixada, cache apagado) cai no leitor do próprio app
+    try { return await tentar(await pdfjs()); }
+    catch (e) { if (/InvalidPDF|PasswordException/i.test((e && e.name) + ' ' + (e && e.message))) throw e; console.warn('[mapas] leitor moderno falhou, usando o compatível', e); } }
+  try { return await tentar(await pdfjs(true)); }
+  catch (e) { if (!ehWorker(e)) throw e; console.warn('[mapas] worker compatível falhou, lendo na própria página', e); }
+  await carregarScript(LIB.pdfwVelho); // define window.pdfjsWorker: o pdf.js usa direto, sem worker separado
+  return tentar(window.pdfjsLib);
+}
 async function geotiff() { if (!window.GeoTIFF) await carregarScript(LIB.tif); return window.GeoTIFF; }
+const DS_OK = {}; // quais formatos o DecompressionStream do aparelho aceita (deflate-raw só existe a partir do Chrome 103)
+function dsAceita(fmt) { if (fmt in DS_OK) return DS_OK[fmt]; try { new DecompressionStream(fmt); DS_OK[fmt] = true; } catch (e) { DS_OK[fmt] = false; } return DS_OK[fmt]; }
+async function inflarPako(u8, fmt) { // aparelho antigo: descompacta com o pako guardado no app
+  if (!window.pako) await carregarScript(LIB.pako);
+  const inf = new window.pako.Inflate({ raw: fmt === 'deflate-raw' }); inf.push(u8, true);
+  if (!inf.err && inf.result) return inf.result;
+  const ch = inf.chunks || []; const n = ch.reduce((a, c) => a + c.length, 0); if (!n) throw new Error(inf.msg || 'falha ao descompactar');
+  const out = new Uint8Array(n); let o = 0; for (const c of ch) { out.set(c, o); o += c.length; } return out;
+}
 async function inflar(u8, fmt) { // FlateDecode / zip; se o fim vier sujo, fica com o que já abriu
+  if (typeof DecompressionStream === 'undefined' || !dsAceita(fmt)) return inflarPako(u8, fmt);
   const ds = new DecompressionStream(fmt); const w = ds.writable.getWriter(); w.write(u8).catch(() => {}); w.close().catch(() => {});
   const rd = ds.readable.getReader(); const parts = []; let n = 0;
   try { for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; } } catch (e) { if (!n) throw e; }
@@ -574,7 +612,7 @@ async function pintarLista(ob) {
   pintarMarcas(ob);
 }
 async function libsNoCelular() { // leitores de PDF/GeoTIFF guardados pelo service worker para abrir sem internet
-  try { const c = await caches.open('campo-libs'); const r = await Promise.all([LIB.pdf, LIB.pdfw, LIB.tif].map(u => c.match(u))); return r.every(Boolean); } catch (e) { return false; } }
+  try { const c = await caches.open('campo-libs'); const lp = NAVEGADOR_NOVO ? [LIB.pdf, LIB.pdfw] : [LIB.pdfVelho, LIB.pdfwVelho].map(u => new URL(u, location.href).href); const r = await Promise.all([...lp, LIB.tif].map(u => c.match(u))); return r.every(Boolean); } catch (e) { return false; } }
 async function pintarPronto(ob, locais, falta) {
   const el = $('#mpPronto'); if (!el) return; const precisaLib = locais.some(m => m.tipo === 'pdf' || m.tipo === 'tif'); const libs = !precisaLib || await libsNoCelular();
   const dr = LSx.get('mapasDrive_' + ob.id, null); const baixando = falta.some(it => BAIX[it.id] && BAIX[it.id].pct != null);
@@ -652,7 +690,7 @@ async function abrir(ob, id) {
   V.ctx = V.cv.getContext('2d'); ligarVisual(); redimensionar();
   $('#mpvAv').className = 'av on'; $('#mpvAv').textContent = 'Abrindo o mapa…';
   try { await Promise.race([carregarMapa(m), new Promise((_, er) => setTimeout(() => er(new Error('demorou demais')), 30000))]); }
-  catch (e) { if (/demorou/.test(e.message || '')) { try { if (pdfjs.worker) { URL.revokeObjectURL(pdfjs.worker); pdfjs.worker = null; } } catch (x) {} }
+  catch (e) { if (/demorou|worker/i.test(e.message || '')) { try { if (pdfjs.worker && /^blob:/.test(pdfjs.worker)) URL.revokeObjectURL(pdfjs.worker); pdfjs.worker = null; V.doc = null; } catch (x) {} }
     $('#mpvAv').className = 'av on w'; $('#mpvAv').innerHTML = esc('Não consegui abrir este mapa: ' + (e.message || e) + '. ') + '<button id="mpvDeNovo" style="margin-top:8px;width:100%">Tentar de novo</button>';
     const dn = $('#mpvDeNovo'); if (dn) dn.onclick = () => abrir(ob, id); return; }
   await carregarCamadas(); V.marcas = await MDB.obra('marcas', ob.id); enquadrar(); avisos(); iniciarGPSmapa(); pedir(); pintarPaginas();
@@ -670,8 +708,8 @@ async function carregarMapa(m) {
   const u8 = new Uint8Array(await m.blob.arrayBuffer()); const tipo = m.tipo || tipoDe(m.nome, u8); V.tipo = tipo; const dpr = window.devicePixelRatio || 1;
   const maxLado = (navigator.deviceMemory && navigator.deviceMemory <= 3) ? 2560 : 4096, maxArea = 14e6;
   if (tipo === 'pdf') {
-    const geo0 = V.geoPDF || (V.geoPDF = await lerGeoPDF(u8).catch(() => null)); const lib = await pdfjs();
-    const doc = V.doc || (V.doc = await lib.getDocument({ data: u8.slice(), isEvalSupported: false }).promise); let pg = null, geo = null; V.paginas = doc.numPages;
+    const geo0 = V.geoPDF || (V.geoPDF = await lerGeoPDF(u8).catch(() => null)); 
+    const doc = V.doc || (V.doc = await abrirPDF(u8)); let pg = null, geo = null; V.paginas = doc.numPages;
     if (!V.pagina) { V.pagina = 1; if (geo0 && geo0.paginaRef != null) for (let i = 1; i <= doc.numPages; i++) { const p = await doc.getPage(i); if (p.ref && p.ref.num === geo0.paginaRef) { V.pagina = i; break; } } }
     pg = await doc.getPage(Math.min(V.pagina, doc.numPages)); V.page = pg; const v1 = pg.getViewport({ scale: 1 }); V.W = v1.width; V.H = v1.height;
     if (geo0) geo = (pg.ref && geo0.porPagina && geo0.porPagina[pg.ref.num]) || (doc.numPages === 1 ? geo0 : null);
@@ -1244,5 +1282,5 @@ setTimeout(() => sincronizarTudo(false), 20000);
 async function baixarTodas() { const obs = (APP() && APP().pacote && APP().pacote.obras) || []; let n = 0; for (const ob of obs) { if (!ob.pastaId) continue; await sincronizar(ob, { silencioso: true }); n++; } return n; }
 window.MAPAS = { tela, ligar, abrir, voltar, fotoDoPonto, camFechou, aberto: () => !!V.aberto, auto: ob => sincronizar(ob, { silencioso: true }), baixarTodas, sincronizarTudo, contar,
   _dbg: { med: () => [V.medModo, V.medir], ll2s: (la, lo) => m2s(...V.geo.ll2px(la, lo)), pan: (sx, sy) => { V.tx += V.cw / 2 - sx; V.ty += V.ch / 2 - sy; pedir(); } },
-  _t: { lerCoordTexto, sad69ParaSirgas, utmIe, lerGeoPDF, criarGeo, utmF, utmI, lerKML, lerGPX, analisar, unzip, dist, rumo, areaLL, epsgInfo } };
+  _t: { abrirPDF, pdfjs, inflar, inflarPako, navegadorNovo: NAVEGADOR_NOVO, lerCoordTexto, sad69ParaSirgas, utmIe, lerGeoPDF, criarGeo, utmF, utmI, lerKML, lerGPX, analisar, unzip, dist, rumo, areaLL, epsgInfo } };
 })();
