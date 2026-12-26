@@ -110,6 +110,7 @@ textarea{min-height:80px;resize:vertical}
 <main id="main"></main>
 <div id="pe" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="cofre.js?v=1.31.0"></script>
 <script>
 /* ===================== INVENTÁRIO DE CAMPO — tipos de bem =====================
    22/09/2026, pedido do Ygor: inventário feito em campo, pelo celular, campo a campo
@@ -471,7 +472,7 @@ var CFG_PADRAO = {
   script: 'https://script.google.com/macros/s/AKfycbx2mpnzRDmODfpWl3qX_fLr80RYK09kOIikrvhDUxU0vBzJC3RvL6ol93gADXptqkVF/exec',
   token: 'natural-campo-2026'
 };
-var VERSAO = 'inv-1.0.0';
+var VERSAO = 'inv-1.1.0';
 var S = { cfg:null, quem:"", pacote:null, tela:"inicio", tipo:null, bemId:null, d:null, fotos:[], docs:[], rascId:null, fila:[], enviando:false };
 var LS = { get:function(k,d){ try{ var v=localStorage.getItem("inv."+k); return v?JSON.parse(v):d; }catch(e){ return d; } },
            set:function(k,v){ try{ localStorage.setItem("inv."+k, JSON.stringify(v)); }catch(e){} } };
@@ -547,9 +548,9 @@ function b64(blob){ return new Promise(function(ok,er){ var r=new FileReader(); 
 
 /* ---------- lista do Patrimônio (vem do painel pelo robô: campo.json › patrimonio) ---------- */
 function baixarPacote(silencioso){
-  return fetch(S.cfg.script+"?acao=config&token="+encodeURIComponent(S.cfg.token)+"&_="+Date.now())
-    .then(function(r){ return r.json(); }).then(function(j){
-      if(j&&j.obras){ S.pacote=j; LS.set("pacote",j); if(!silencioso) toast("Lista atualizada: "+((j.patrimonio||[]).length)+" bens no Patrimônio"); render(); return true; }
+  return fetch(S.cfg.script+"?acao=config&token="+encodeURIComponent(S.cfg.token)+"&chave="+(window.COFRE?COFRE.codigo():"")+"&_="+Date.now())
+    .then(function(r){ return r.json(); }).then(function(j){ return j&&j.obras&&window.COFRE?COFRE.abrir(j,S.pacote):j; }).then(function(j){
+      if(j&&j.obras){ S.pacote=j; LS.set("pacote",j); if(!silencioso) toast(j.trancado?"Falta o código da equipe (Ajustes) para ver os bens.":"Lista atualizada: "+((j.patrimonio||[]).length)+" bens no Patrimônio"); render(); return true; }
       if(!silencioso) toast("O robô respondeu sem a lista: "+(j&&j.erro||"?")); return false;
     }).catch(function(e){ if(!silencioso) toast("Sem internet agora — usando a lista guardada no aparelho."); return false; });
 }
@@ -586,10 +587,11 @@ function pintarAjustes(main){
     '<div class="campo"><label for="a-quem">Seu nome</label><input type="text" id="a-quem" value="'+esc(S.quem)+'"></div>'+
     '<div class="campo"><label for="a-script">Endereço do Robô de Campo</label><input type="text" id="a-script" value="'+esc(S.cfg.script)+'"></div>'+
     '<div class="campo"><label for="a-token">Chave</label><input type="text" id="a-token" value="'+esc(S.cfg.token)+'"></div>'+
+    '<div class="campo"><label for="a-cod">Código da equipe (mostra a lista de bens)</label><input type="text" id="a-cod" autocomplete="off" placeholder="XXXX-XXXX-XXXX" value="'+esc(window.COFRE?COFRE.bonito(COFRE.codigo()):"")+'"></div>'+
     '<button type="button" class="btn" id="a-ok">Salvar</button> <button type="button" class="btn ghost" id="a-lista">Atualizar lista do Patrimônio</button>'+
     '<p class="dica">Versão '+VERSAO+'.</p></section>';
   $("#a-ok").onclick=function(){ S.quem=$("#a-quem").value.trim()||S.quem; LS.set("quem",S.quem);
-    S.cfg={script:$("#a-script").value.trim()||CFG_PADRAO.script, token:$("#a-token").value.trim()||CFG_PADRAO.token}; LS.set("cfg",S.cfg); toast("Salvo."); ir("inicio"); };
+    S.cfg={script:$("#a-script").value.trim()||CFG_PADRAO.script, token:$("#a-token").value.trim()||CFG_PADRAO.token}; LS.set("cfg",S.cfg); if(window.COFRE&&COFRE.norm($("#a-cod").value).length===12){ COFRE.guardar($("#a-cod").value); baixarPacote(true); } toast("Salvo."); ir("inicio"); };
   $("#a-lista").onclick=function(){ baixarPacote(false); };
 }
 

@@ -180,3 +180,11 @@ v1.25.1 (17/10/2026) — unidades
     comprimento em automático (m/km), metros ou quilômetros. Botão "⇄ un." no painel da medição e no ☰.
   - O painel da medição sempre mostra a área em todas as unidades (m² = ha = km² = alqueires).
   - KML da medição leva comprimento em m e área em m² e ha (ExtendedData).
+
+NOMES DE CLIENTE E EQUIPE NÃO FICAM ABERTOS (v1.31.0, 26/12/2026)
+  - Este repositório e o endereço do app são públicos. Nada de nome de cliente, telefone ou dado da equipe aqui.
+  - A lista de obras sai do servidor cifrada (operacao/automacoes/app_campo/scripts/cifrar_lista.py, no repositório do robô)
+    e o celular abre com o código da equipe (cofre.js). Sem o código, a obra aparece pelo número da proposta e tudo funciona.
+  - Celular que já usava o app pega o código sozinho no primeiro uso com internet (chaves.json).
+  - Celular novo: Ajustes > Código da equipe, no celular de um colega, mostra o código para digitar.
+  - campo.json fica vazio de propósito. Não voltar a pôr lista de obras nele.

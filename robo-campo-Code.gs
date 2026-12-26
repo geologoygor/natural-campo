@@ -38,6 +38,15 @@
  *  3) foto original do iPhone (8 a 13 MB) ia num pedido só, que caía em sinal fraco e recomeçava do zero.
  *     Agora o app manda em PARTES de 1,5 MB (acao=parte): cada parte fica numa pasta temporária, a última
  *     junta tudo e grava o arquivo normal. Parte repetida só sobrescreve; nada duplica.
+ *
+ * v1.9 (26/12/2026) — O ENDEREÇO É PÚBLICO, ENTÃO O ROBÔ NÃO ENTREGA MAIS DADO DE CLIENTE NEM DE EQUIPE.
+ *  1) a lista (acao=config) já sai do escritório cifrada; aqui some também o número da pasta da obra;
+ *     e, sem o código da equipe, os procedimentos (fica só o de acidente);
+ *  2) o registro de envios (acao=log) não é mais entregue: o servidor lê o arquivo direto do Drive;
+ *  3) os mapas da obra pedem o código da equipe (o app manda sozinho);
+ *  4) o arquivo que chega só entra em pasta de obra da Natural; pasta desconhecida cai na entrada.
+ *  O código e a lista de pastas vêm do arquivo campo_robo_privado.json, na pasta CLAUDE, que o servidor grava.
+ *  Enquanto esse arquivo não existir, 3 e 4 ficam como na v1.8 (ninguém em campo para de trabalhar).
  */
 
 var CFG = {
@@ -58,14 +67,25 @@ function doGet(e) {
   if (p.acao === 'config') {
     var f = pacoteDeCampoComoArquivo_();
     if (!f) return json_({ ok: false, erro: 'campo.json não encontrado na pasta CLAUDE' });
-    return ContentService.createTextOutput(f.getBlob().getDataAsString('UTF-8')).setMimeType(ContentService.MimeType.JSON);
+    return ContentService.createTextOutput(soOAberto_(f.getBlob().getDataAsString('UTF-8'), codigoOk_(p.chave))).setMimeType(ContentService.MimeType.JSON);
   }
-  if (p.acao === 'log') {
-    var lg = acharPorNome_(DriveApp.getFolderById(CFG.PASTA_ENTRADA), CFG.LOG);
-    return ContentService.createTextOutput(lg ? lg.getBlob().getDataAsString('UTF-8') : '').setMimeType(ContentService.MimeType.TEXT);
-  }
-  if (p.acao === 'mapas' || p.acao === 'mapa') { try { return acaoMapas_(p); } catch (x) { return json_({ ok: false, erro: String(x && x.message || x) }); } }
-  return json_({ ok: true, robo: 'campo', versao: '1.8', partes: true, agora: new Date().toISOString() });
+  if (p.acao === 'mapas' || p.acao === 'mapa') { if (!codigoOk_(p.chave)) return json_({ ok: false, erro: 'falta o código da equipe neste celular (Ajustes do app)' }); try { return acaoMapas_(p); } catch (x) { return json_({ ok: false, erro: String(x && x.message || x) }); } }
+  return json_({ ok: true, robo: 'campo', versao: '1.9', partes: true, agora: new Date().toISOString() });
+}
+
+/* ---------- v1.9: o que é só da equipe ---------- */
+var PRIVADO_ = null;
+function privado_() {
+  if (PRIVADO_) return PRIVADO_;
+  try { var a = acharPorNome_(DriveApp.getFolderById(CFG.PASTA_CLAUDE), 'campo_robo_privado.json'); PRIVADO_ = a ? JSON.parse(a.getBlob().getDataAsString('UTF-8')) : {}; } catch (x) { PRIVADO_ = {}; }
+  return PRIVADO_;
+}
+function codigoOk_(c) { var k = privado_().codigo; return !k || String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '') === k; }
+function soOAberto_(txt, daEquipe) { // a pasta da obra vai dentro da parte cifrada; aberta fica só a marca de que existe
+  try { var pac = JSON.parse(txt); if (!/#cif1\./.test(pac.patrimonioProx || '')) return txt;
+    (pac.obras || []).forEach(function (o) { if (o.pastaId) o.temPasta = true; delete o.pastaUrl; delete o.pastaId; });
+    if (!daEquipe) { var so = {}; if (pac.sops && pac.sops['SOP-022']) so['SOP-022'] = pac.sops['SOP-022']; pac.sops = so; } // procedimentos são internos; sem código fica só o de acidente
+    return JSON.stringify(pac); } catch (x) { return txt; }
 }
 
 function doPost(e) {
@@ -179,6 +199,11 @@ function salvarMarco_(d, bytes, mime, destino) {
 
 /* ---------- destino ---------- */
 function pastaDestino_(d) {
+  var pastas = privado_().pastas; // v1.9: { obraId: pastaId } de todas as obras. Celular sem o código manda sem a pasta: acha pela obra
+  if (pastas) {
+    if (!d.pastaId) d.pastaId = pastas[d.obraId] || null;
+    else if (!Object.keys(pastas).some(function (k) { return pastas[k] === d.pastaId; })) d.pastaId = null; // pasta que não é de obra: cai na entrada
+  }
   if (d.pastaId) {
     try {
       var servico = DriveApp.getFolderById(d.pastaId);

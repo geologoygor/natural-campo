@@ -520,7 +520,7 @@ function geoTif(im) {
 }
 
 /* ---------------- robô de campo: lista e baixa os mapas da pasta da obra ---------------- */
-function urlRobo(q) { const c = APP() && APP().cfg; if (!c || !c.script) return null; return c.script + '?' + new URLSearchParams(Object.assign({ token: c.token, _: Date.now() }, q)); }
+function urlRobo(q) { const c = APP() && APP().cfg; if (!c || !c.script) return null; return c.script + '?' + new URLSearchParams(Object.assign({ token: c.token, chave: window.COFRE ? COFRE.codigo() : '', _: Date.now() }, q)); }
 const BAIX = {}; // fileId → {pct, erro}
 async function listarDrive(ob) {
   const u = urlRobo({ acao: 'mapas', pasta: ob.pastaId }); if (!u) throw new Error('robô não configurado');

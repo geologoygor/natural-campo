@@ -260,9 +260,10 @@ button.mini{padding:8px 12px;font-size:14px;margin-top:6px}
 <div class="toast" id="toast"></div>
 <canvas id="cv" class="hide"></canvas>
 
+<script src="cofre.js?v=1.31.0"></script>
 <script src="geofisica.js?v=1.26.7"></script>
 <script src="fichas.js?v=1.26.7"></script>
-<script src="mapas.js?v=1.30.3"></script>
+<script src="mapas.js?v=1.31.0"></script>
 <script src="levantamento3d.js?v=1.30.3"></script>
 <script>
 /* ============================================================
@@ -270,7 +271,7 @@ button.mini{padding:8px 12px;font-size:14px;margin-top:6px}
    Fonte da verdade: painel (via campo.json exportado). O app só lê.
    Envio: Apps Script (Robô de Campo) grava em 03_CAMPO da obra.
    ============================================================ */
-const APP_VERSAO = '1.30.3';
+const APP_VERSAO = '1.31.0';
 const CFG_PADRAO = {
   script: 'https://script.google.com/macros/s/AKfycbx2mpnzRDmODfpWl3qX_fLr80RYK09kOIikrvhDUxU0vBzJC3RvL6ol93gADXptqkVF/exec', // Robô de Campo (Apps Script). Pode ser ajustada em Ajustes.
   token: 'natural-campo-2026',
@@ -884,8 +885,8 @@ async function enviarFila(forcar){
 }
 async function baixarPacote(silencioso){
   if(!S.cfg.script){ if(!silencioso) toast('Configure a URL do robô em Ajustes'); return false; }
-  try{ const r=await fetch(S.cfg.script+'?acao=config&token='+encodeURIComponent(S.cfg.token)+'&_='+Date.now()); const j=await r.json();
-    if(j && j.obras){ S.pacote=j; LS.set('pacote',j); if(!silencioso) toast(`Lista atualizada: ${j.obras.length} obras abertas`); render(); return true; }
+  try{ const r=await fetch(S.cfg.script+'?acao=config&token='+encodeURIComponent(S.cfg.token)+'&chave='+(window.COFRE?COFRE.codigo():'')+'&_='+Date.now()); let j=await r.json();
+    if(j && j.obras){ if(window.COFRE) j=await COFRE.abrir(j,S.pacote); S.pacote=j; LS.set('pacote',j); if(!silencioso) toast(j.trancado?'Lista atualizada. Falta o código da equipe para ver os nomes.':`Lista atualizada: ${j.obras.length} obras abertas`); render(); return true; }
     if(!silencioso) toast('Robô respondeu sem dados: '+(j.erro||'?'));
   }catch(e){ if(!silencioso) toast('Não consegui atualizar: '+e.message); }
   return false;
@@ -1307,6 +1308,15 @@ function cartaoQuem(){
   if(S.quem) h+=`<button class="big ghost" id="quemCancela" style="margin-top:8px">Continuar como ${esc(S.quem)}</button>`;
   return h+`</div>`;
 }
+/* v1.31.0: a lista chega cifrada; sem o código da equipe a obra aparece pelo número da proposta (cofre.js) */
+function cartaoCodigo(){ if(!(S.pacote&&S.pacote.trancado)) return '';
+  return `<div class="card"><h2>Código da equipe</h2><div class="nota">Este celular ainda não mostra o nome de todas as obras: elas aparecem pelo número da proposta. Dá para trabalhar e enviar normalmente. O código está em Ajustes, no celular de qualquer colega que já veja os nomes.</div><div class="row" style="margin-top:8px"><input id="codEquipe" placeholder="XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off"><button class="green" id="codOk" style="flex:0 0 auto">Liberar</button></div></div>`; }
+async function usarCodigo(v){ const c=COFRE.norm(v); if(c.length!==12){ toast('O código tem 12 letras e números'); return; }
+  const ant=COFRE.codigo(); COFRE.guardar(c); const ok=await baixarPacote(true);
+  if(!ok) toast('Código guardado. Os nomes aparecem quando houver internet.',4000);
+  else if(S.pacote.trancado){ COFRE.guardar(ant); toast('Esse código não abriu a lista. Confira as letras.',4000); }
+  else toast('Pronto: nomes liberados neste celular.'); }
+function ligarCodigo(){ const b=$('#codOk'); if(b) b.onclick=()=>usarCodigo($('#codEquipe').value); }
 function ligarQuem(){
   const fixa=(id,nome)=>{ S.quemId=id||''; S.quem=nome; LS.set('quemId',S.quemId); LS.set('quem',S.quem); S.trocandoQuem=false; render(); toast('Aparelho de '+nome); };
   document.querySelectorAll('[data-quem]').forEach(b=>b.onclick=()=>{ const f=((S.pacote&&S.pacote.equipe)||[]).find(x=>x.id===b.dataset.quem); if(f) fixa(f.id, nomeCurto(f.nome)); });
@@ -1315,7 +1325,7 @@ function ligarQuem(){
   const tr=$('#quemTrocar'); if(tr) tr.onclick=()=>{ if(!confirm('Trocar a pessoa deste aparelho? As próximas fotos e fichas saem no nome de quem você escolher.')) return; S.trocandoQuem=true; render(); };
   const ca=$('#quemCancela'); if(ca) ca.onclick=()=>{ S.trocandoQuem=false; render(); };
 }
-function cartaoObra(o){ const P=S.pacote; return `<button class="obra" data-id="${esc(o.id)}"><b>${esc(o.nome)}</b><small>${esc(o.cliente||'')}</small><div style="margin-top:6px">${(o.linhas||[]).map(l=>`<span class="chip">${esc(P.linhas[l]?.nome||l)}</span>`).join('')}${o.pastaId?'':'<span class="chip w">sem pasta no Drive</span>'}</div></button>`; }
+function cartaoObra(o){ const P=S.pacote; return `<button class="obra" data-id="${esc(o.id)}"><b>${esc(o.nome)}</b><small>${esc(o.cliente||'')}</small><div style="margin-top:6px">${(o.linhas||[]).map(l=>`<span class="chip">${esc(P.linhas[l]?.nome||l)}</span>`).join('')}${o.pastaId||o.temPasta?'':'<span class="chip w">sem pasta no Drive</span>'}</div></button>`; }
 /* ---------- AGENDA (v1.11): a da empresa e a de quem está no aparelho ----------
  * Vem do painel junto com a lista (cada pessoa da equipe leva os seus compromissos e as suas
  * tarefas abertas, escritório e campo). Só leitura: marcar feito continua no painel.
@@ -1343,7 +1353,7 @@ function telaInicio(){
           :`<div class="passos">1. Toque no menu <b>⋮</b> do navegador.<br>2. Escolha <b>Instalar app</b>.<br>3. Abra pelo ícone <b>Campo Natural</b>.</div>`)+`</details>`; }
   if(semScript) h+=`<div class="banner">O robô de campo ainda não está configurado neste aparelho. Abra <b>Ajustes</b> e cole a URL do robô. Sem ele o app funciona, mas nada sobe para o Drive.</div>`;
   if(S.verPerfil && S.quemId) return telaPerfil();
-  h+=cartaoQuem();
+  h+=cartaoCodigo()+cartaoQuem();
   if(S.trocandoQuem || !S.quem) return h; // primeiro escolhe quem é; o resto aparece depois
   const pend=S.fila.filter(x=>x.status!=='enviado');
   const tar=agTarefas(); const g=agGrupos(tar); const nObras=(P?.obras||[]).length;
@@ -1470,7 +1480,7 @@ function ligarInicio(){
   ligarPerfil();
   const ie=$('#iniEnviar'); if(ie) ie.onclick=()=>toqueEnviar();
   const bi=$('#btInstalar'); if(bi) bi.onclick=async()=>{ const e=S.promptInstalar; S.promptInstalar=null; try{ e.prompt(); await e.userChoice; }catch(_){} render(); };
-  ligarQuem(); ligarAgenda();
+  ligarQuem(); ligarCodigo(); ligarAgenda();
   const bu=$('#busca'); if(bu) bu.oninput=e=>{ const q=e.target.value.toLowerCase(); $('#lista').innerHTML=(S.pacote?.obras||[]).filter(o=>(o.nome+' '+(o.cliente||'')+' '+(o.servico||'')).toLowerCase().includes(q)).map(cartaoObra).join('')||'<div class="muted">Nada encontrado.</div>'; ligarObras(); };
   ligarObras();
   const at=$('#atualizar'); if(at) at.onclick=()=>baixarPacote(false);
@@ -1486,10 +1496,12 @@ function telaAjustes(){
   <div class="chk" style="margin-top:10px"><input type="checkbox" id="cMarca" ${S.marca?'checked':''}><span>Logo da Natural Engenharia nas fotos e vídeos (desligue em trabalho para empresa terceira) (dá para ligar/desligar na câmera também)</span></div>
   <div class="chk"><input type="checkbox" id="cOrig" ${S.original?'checked':''}><span>Enviar também o original sem carimbo (para o marketing). Dobra o tamanho do envio.</span></div><div class="chk"><input type="checkbox" id="cCel" ${S.salvarCel?'checked':''}><span>Guardar cópia das fotos tiradas pelo app neste celular${EH_IOS?' (no iPhone, um toque em Salvar no celular, na tela inicial ou dentro da obra)':' (pasta Downloads)'}.</span></div></div>
   <div class="card"><h2>Mapas</h2><div class="nota">Cada obra traz os mapas da pasta dela no Drive e eles ficam no celular para usar sem internet. Ao abrir uma obra com internet, os mapas dela descem sozinhos. Antes de uma viagem longa, baixe tudo de uma vez (melhor no Wi-Fi).</div><button class="sec" id="mapasTodos" style="width:100%;margin-top:8px">Baixar os mapas de todas as obras</button></div>
+  <div class="card"><h2>Código da equipe</h2><div class="nota">Mostra o nome das obras neste celular. Para liberar o celular de um colega, passe este código só a quem é da equipe.</div><div class="row" style="margin-top:8px"><input id="codEquipe" value="${esc(window.COFRE?COFRE.bonito(COFRE.codigo()):'')}" placeholder="XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off"><button class="sec" id="codOk" style="flex:0 0 auto">Usar</button></div></div>
   <div class="card"><h2>Este aparelho</h2><div class="muted">App ${APP_VERSAO} · ${S.pacote?`lista de ${fmtData(S.pacote.geradoEm)}`:'sem lista'} · ${S.fila.length} itens no histórico</div><div class="row" style="margin-top:10px"><button class="sec" id="limparEnv">Limpar enviados</button><button class="danger" id="limparTudo">Apagar fila inteira</button></div></div>
   <button class="big green" id="salvarCfg">Salvar</button>`;
   $('#fGeo').onclick=()=>{S.fmt='geo';LS.set('fmt','geo');telaAjustes();}; $('#fUtm').onclick=()=>{S.fmt='utm';LS.set('fmt','utm');telaAjustes();};
   $('#cMarca').onchange=e=>{S.marca=e.target.checked;LS.set('marca',S.marca);}; $('#cOrig').onchange=e=>{S.original=e.target.checked;LS.set('original',S.original);}; $('#cCel').onchange=e=>{S.salvarCel=e.target.checked;LS.set('salvarCel',S.salvarCel);};
+  ligarCodigo();
   $('#salvarCfg').onclick=async()=>{ S.cfg.script=$('#cfgScript').value.trim(); S.cfg.token=$('#cfgToken').value.trim(); LS.set('cfg',S.cfg); toast('Salvo'); S.obraId=null; render(); if(S.cfg.script) baixarPacote(false); };
   $('#limparEnv').onclick=async()=>{ const semCopia=S.salvarCel?fotosSemCopia().filter(x=>x.status==='enviado').length:0;
     if(semCopia && !confirm(`${semCopia} foto(s) já enviadas ainda NÃO foram salvas neste celular. Se limpar, elas ficam só no Drive. Limpar mesmo assim?`)) return;
@@ -1765,8 +1777,6 @@ function ligarOcorr(ob){
   // pede ao celular para NÃO apagar os dados do app quando faltar espaço (fila, fichas, rascunhos)
   try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{}); }catch(e){}
   if(navigator.onLine){ baixarPacote(true); enviarFila(); }
-  // pacote de demonstração local (quando abre pelo repositório sem robô configurado)
-  if(!S.pacote){ try{ const r=await fetch('campo.json'); if(r.ok){ S.pacote=await r.json(); LS.set('pacote',S.pacote); render(); } }catch(e){} }
 })();
 </script>
 </body>
