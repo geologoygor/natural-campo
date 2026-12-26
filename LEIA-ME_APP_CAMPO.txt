@@ -181,6 +181,10 @@ v1.25.1 (17/10/2026) — unidades
   - O painel da medição sempre mostra a área em todas as unidades (m² = ha = km² = alqueires).
   - KML da medição leva comprimento em m e área em m² e ha (ExtendedData).
 
+AVISO DE CORRENTE (v1.31.1, 26/12/2026)
+  Nos avisos da leitura de geofísica, na embreagem da SEV e no cartão de cada leitura, o app manda desligar a corrente e
+  afastar todos antes de mexer em eletrodo (SOP-028).
+
 NOMES DE CLIENTE E EQUIPE NÃO FICAM ABERTOS (v1.31.0, 26/12/2026)
   - Este repositório e o endereço do app são públicos. Nada de nome de cliente, telefone ou dado da equipe aqui.
   - A lista de obras sai do servidor cifrada (operacao/automacoes/app_campo/scripts/cifrar_lista.py, no repositório do robô)

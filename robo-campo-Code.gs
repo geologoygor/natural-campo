@@ -45,6 +45,7 @@
  *  2) o registro de envios (acao=log) não é mais entregue: o servidor lê o arquivo direto do Drive;
  *  3) os mapas da obra pedem o código da equipe (o app manda sozinho);
  *  4) o arquivo que chega só entra em pasta de obra da Natural; pasta desconhecida cai na entrada.
+ *  5) a lista vem pronta num arquivo só (campo_pronto.json): a resposta cai de 45 s para poucos segundos.
  *  O código e a lista de pastas vêm do arquivo campo_robo_privado.json, na pasta CLAUDE, que o servidor grava.
  *  Enquanto esse arquivo não existir, 3 e 4 ficam como na v1.8 (ninguém em campo para de trabalhar).
  */
@@ -81,6 +82,10 @@ function privado_() {
   return PRIVADO_;
 }
 function codigoOk_(c) { var k = privado_().codigo; return !k || String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '') === k; }
+function semNome_(d, r) { // o nome da pasta traz o nome do cliente: sem o código, a resposta do envio não diz nem dá o link
+  if (r && r.ok && !codigoOk_(d.chave)) { if (r.pasta) r.pasta = r.transito ? 'pasta de entrada' : String(r.pasta).split('/').pop(); delete r.url; }
+  return r;
+}
 function soOAberto_(txt, daEquipe) { // a pasta da obra vai dentro da parte cifrada; aberta fica só a marca de que existe
   try { var pac = JSON.parse(txt); if (!/#cif1\./.test(pac.patrimonioProx || '')) return txt;
     (pac.obras || []).forEach(function (o) { if (o.pastaId) o.temPasta = true; delete o.pastaUrl; delete o.pastaId; });
@@ -93,9 +98,9 @@ function doPost(e) {
   try { d = JSON.parse(e.postData.contents); } catch (x) { return json_({ ok: false, erro: 'corpo inválido' }); }
   if (d.token !== CFG.TOKEN) return json_({ ok: false, erro: 'chave inválida' });
   try {
-    if (d.acao === 'parte') return json_(receberParte_(d));
+    if (d.acao === 'parte') return json_(semNome_(d, receberParte_(d)));
     if (d.acao !== 'enviar' || !d.b64 || !d.nome) return json_({ ok: false, erro: 'faltou arquivo' });
-    return json_(salvarEnvio_(d, Utilities.base64Decode(d.b64)));
+    return json_(semNome_(d, salvarEnvio_(d, Utilities.base64Decode(d.b64))));
   } catch (err) { return json_({ ok: false, erro: String(err && err.message || err) }); }
 }
 
@@ -202,7 +207,7 @@ function pastaDestino_(d) {
   var pastas = privado_().pastas; // v1.9: { obraId: pastaId } de todas as obras. Celular sem o código manda sem a pasta: acha pela obra
   if (pastas) {
     if (!d.pastaId) d.pastaId = pastas[d.obraId] || null;
-    else if (!Object.keys(pastas).some(function (k) { return pastas[k] === d.pastaId; })) d.pastaId = null; // pasta que não é de obra: cai na entrada
+    else if (!Object.keys(pastas).some(function (k) { return pastas[k] === d.pastaId; })) d.pastaId = pastas[d.obraId] || null; // pasta que não é de obra (ou mudou): vale a da obra; sem ela, cai na entrada
   }
   if (d.pastaId) {
     try {
@@ -295,6 +300,9 @@ function campoMaisRecente_() {
  * getBlob().getDataAsString(), igual a um arquivo do Drive, para o doGet nao mudar. */
 function pacoteDeCampoComoArquivo_() {
   var pasta = DriveApp.getFolderById(CFG.PASTA_CLAUDE);
+  // v1.9: o servidor já deixa a lista montada num arquivo só. Juntar as peças abaixo levava 45 s (medido em 26/12/2026); fica de reserva.
+  var pronto = acharPorNome_(pasta, 'campo_pronto.json');
+  if (pronto) { var tx = pronto.getBlob().getDataAsString('UTF-8'); try { if ((JSON.parse(tx).obras || []).length) return { getBlob: function () { return { getDataAsString: function () { return tx; } }; } }; } catch (x) {} }
   var fBase = null, nBase = '';
   var fObras = null, nObras = '', fPatr = null, nPatr = '', fSop = {}, nSop = {};
   var it = pasta.searchFiles("title contains 'campo_'");
@@ -519,6 +527,7 @@ var MAPAS_CFG = { PARTE: 5 * 1024 * 1024, EXT: /\.(pdf|kml|kmz|gpx|tif|tiff)$/i,
 function pastasDeObra_() {
   var c = CacheService.getScriptCache(); var ja = c.get('mapas_pastas'); if (ja) return JSON.parse(ja);
   var ids = []; try { var pac = JSON.parse(pacoteDeCampoComoArquivo_().getBlob().getDataAsString('UTF-8')); (pac.obras || []).forEach(function (o) { if (o.pastaId) ids.push(o.pastaId); }); } catch (x) {}
+  try { var pp = privado_().pastas || {}; Object.keys(pp).forEach(function (k) { if (ids.indexOf(pp[k]) < 0) ids.push(pp[k]); }); } catch (x) {}
   try { c.put('mapas_pastas', JSON.stringify(ids), 3600); } catch (x) {}
   return ids;
 }

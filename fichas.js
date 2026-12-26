@@ -368,7 +368,7 @@ const COL_MEDIDA = [
   {k:'R', r:'R (Ω)', tipo:'calc', w:.6, calc:l=>{ const r=R_geo(l); return r===''?'':r.toFixed(3).replace('.',','); }},
   {k:'rho', r:'ρa de campo (Ω·m)', tipo:'calc', w:.8, calc:l=>{ const r=RHO_geo(l); return r===''?'':String(Math.round(r)); }}
 ];
-const NOTA_GEO = 'Os três números são os do visor do X6xtal, nesta ordem: SP, mV com corrente, mA. O ρa que aparece aqui é só conferência de campo (K × mV/mA) — o valor final é calculado no escritório. Leitura que não deu para medir: toque em "não deu para medir", não invente número.';
+const NOTA_GEO = 'Os três números são os do visor do X6xtal, nesta ordem: SP, mV com corrente, mA. O ρa que aparece aqui é só conferência de campo (K × mV/mA) — o valor final é calculado no escritório. Leitura que não deu para medir: toque em "não deu para medir", não invente número. Antes de mexer em eletrodo, garra ou cabo: corrente desligada e equipe avisada.';
 
 function faltamGeo(d){ return (d.leituras||[]).filter(l=>!l.pulou && (l.mv===''||l.mv==null||l.ma===''||l.ma==null)).length; }
 function puladasGeo(d){ return (d.leituras||[]).filter(l=>l.pulou).map(l=>l.ord); }
@@ -690,10 +690,11 @@ function conferirLeitura(f, i){
   if(!(dv>0)) out.push({ tipo:'sinal', titulo:'A voltagem ficou abaixo do SP',
     porque:`Com a corrente ligada, a voltagem tem de SUBIR em relação ao SP. Aqui ela ${dv<0?'desceu':'não mudou'}: voltagem ${fmV(mv)} contra SP ${fmV(sp)}.`,
     faixa: textoFaixa || `A voltagem deveria ficar <b>acima de ${fmV(sp)} mV</b>.`,
-    passos:['Espere o SP parar de mexer (uns 10 segundos) e anote o SP de novo.',
-            `Molhe com água e sal ${ondeM} e bata mais fundo.`,
+    passos:['Desligue a corrente no aparelho e avise a equipe.',
+            `Com a corrente desligada, molhe com água e sal ${ondeM} e bata mais fundo.`,
             'Confira se as garras estão firmes e se o cabo de corrente e o de potencial não foram trocados.',
-            'Meça de novo e digite os três números.'] });
+            'Afaste todos dos eletrodos. Espere o SP parar de mexer (uns 10 segundos) e anote o SP de novo.',
+            'Só então ligue a corrente, meça de novo e digite os três números.'] });
   /* 2. corrente */
   const prevI=arr.filter((q,j)=>j!==i && lido(q) && semAviso(q,'mA')).map(q=>Math.abs(NUM(q.ma)));
   const mI=prevI.length>=3?medianaN(prevI):null;
@@ -701,17 +702,19 @@ function conferirLeitura(f, i){
     porque: mI?`Você digitou ${fmV(ma)} mA. As leituras anteriores ficaram em torno de ${fmV(mI)} mA.`:`Você digitou ${fmV(ma)} mA, um valor fora do normal para o aparelho.`,
     faixa: mI?`A corrente deveria ficar entre <b>${fmV(mI/2)}</b> e <b>${fmV(mI*2)} mA</b>.`:'A corrente costuma ficar entre <b>2</b> e <b>10 mA</b>.',
     passos:['Confira a vírgula do que digitou (por exemplo, 30,8 em vez de 3,08).',
-            `Se o visor mostra mesmo esse valor: molhe com água e sal ${ondeA} e confira o cabo de corrente até o eletrodo B.`,
-            'Meça de novo e digite os três números.'] });
+            'Se o visor mostra mesmo esse valor: desligue a corrente no aparelho e avise a equipe.',
+            `Com a corrente desligada, molhe com água e sal ${ondeA} e confira o cabo de corrente até o eletrodo B.`,
+            'Afaste todos dos eletrodos. Só então ligue de novo, meça e digite os três números.'] });
   /* 3. encaixe com as vizinhas (só faz sentido com sinal certo) */
   /* com a corrente fora, a comparação de voltagem fica falseada: o aviso da corrente basta */
   if(faixa && dv>0 && !out.some(x=>x.tipo==='mA') && (faixa.f>2 || faixa.f<0.5)) out.push({ tipo:'salto', titulo:`A voltagem ficou ${faixa.f>1?'alta':'baixa'} demais para este ponto`,
     porque:`Comparada com ${faixa.n===1?'a leitura vizinha já medida':'as '+faixa.n+' leituras vizinhas já medidas'}, esta deu ${fmV(faixa.f>1?faixa.f:1/faixa.f,1)} vezes ${faixa.f>1?'mais':'menos'}. O terreno não muda tanto de uma estaca para a outra.`,
     faixa: textoFaixa,
     passos:['Confira se digitou os números certos (um dígito trocado já dá isso).',
-            `Molhe com água e sal ${ondeM} e bata mais fundo.`,
-            'Espere o SP estabilizar antes de anotar.',
-            'Meça de novo e digite os três números.'] });
+            'Se os números estão certos: desligue a corrente no aparelho e avise a equipe.',
+            `Com a corrente desligada, molhe com água e sal ${ondeM} e bata mais fundo.`,
+            'Afaste todos dos eletrodos e espere o SP estabilizar antes de anotar.',
+            'Só então ligue a corrente, meça de novo e digite os três números.'] });
   return out;
 }
 function avisoGeoHTML(l){
@@ -746,7 +749,7 @@ function cartaoGeo(f){
     : `A e B a <b>${fmtN(l.ab2)} m</b> do centro, cada um do seu lado &nbsp;·&nbsp; MN/2 = <b>${fmtN(l.mn2)} m</b>`;
   const sub = f.tipo==='geof_cam'
     ? `nível ${l.n} · esta leitura enxerga ≈ ${profNivel(l.n, geoDe(d))} m`
-    : (l.emb ? 'EMBREAGEM — não mexa em A e B, troque só o MN e meça de novo' : `K = ${fmtN(l.K)} m`);
+    : (l.emb ? 'EMBREAGEM — desligue a corrente, não mexa em A e B, troque só o MN, afaste todos e meça de novo' : `K = ${fmtN(l.K)} m`);
   const estado = l.pulou ? '<span class="chip w">estava marcada como não medida</span>'
                : (l.mv!==''&&l.mv!=null) ? '<span class="chip">já anotada</span>' : '';
   const daVez = proxGeo(d);
@@ -756,6 +759,7 @@ function cartaoGeo(f){
    <div class="mini">${feitas} anotadas · faltam ${arr.length-feitas}${puladas?` · ${puladas} pulada(s)`:''} ${estado}</div>
    <div style="font-size:19px;line-height:1.5;margin:8px 0">${alvo}</div>
    <div class="mini" ${l.emb?'style="color:#B9410F;font-weight:700"':''}>${esc(sub)}</div>
+   <div class="mini" style="font-weight:700;margin-top:4px">Desligue a corrente antes de mudar os eletrodos. Ligue só com todos afastados.</div>
    ${avisoGeoHTML(l)}
    ${l.alerta&&l.alerta.aceito?`<div class="mini" style="color:#9A3412;margin-top:6px">Seguiu com aviso (${esc(l.alerta.itens.map(x=>x.titulo.toLowerCase()).join('; '))}). O escritório confere.</div>`:''}
    <div class="gols" style="grid-template-columns:1fr 1fr 1fr;margin-top:10px">
